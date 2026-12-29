@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 
@@ -165,8 +165,13 @@ export function Note({ icon = "info", children }: { icon?: "info" | "check"; chi
 
 export function Problem({ issue }: { issue: Issue }) {
   const set = useStore((s) => s.set);
+  const ref = useRef<HTMLDivElement>(null);
+  // A drag can cause this while the message is out of sight.
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
-    <div role="alert" className="flex gap-3 rounded-lg border border-bad bg-bad-soft p-3.5">
+    <div ref={ref} role="alert" className="flex gap-3 rounded-lg border border-bad bg-bad-soft p-3.5">
       <Icon name="warn" className="mt-px text-bad" />
       <div>
         <p className="font-semibold">{issue.title}</p>

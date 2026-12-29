@@ -2,7 +2,7 @@
 import { Environment, Lightformer } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useMemo } from "react";
-import { NeutralToneMapping, PCFSoftShadowMap } from "three";
+import { NeutralToneMapping, PCFShadowMap } from "three";
 import { layout as makeLayout, type Layout } from "@/lib/layout";
 import { issues } from "@/lib/rules";
 import { useStore } from "@/store";
@@ -14,14 +14,14 @@ import { FeaturePins, NamePins, PlacingMarks, SizeMarks } from "./Marks";
 import { AllUnits, Room } from "./Room";
 import { Upstands, useClay, useOak, Worktops } from "./Worktops";
 
-function Lights({ layout }: { layout: Layout }) {
+function Lights({ layout, plan }: { layout: Layout; plan: boolean }) {
   const cx = ((layout.room.x0 + layout.room.x1) / 2) * M;
   const cz = (layout.room.z1 / 2) * M;
   const side = layout.room.right && !layout.room.left ? -1 : 1;
   const target = useMemo(() => [cx, 0.8, cz] as const, [cx, cz]);
   return (
     <>
-      <Environment resolution={128} frames={1} environmentIntensity={0.58}>
+      <Environment resolution={128} frames={1} environmentIntensity={0.72}>
         <color attach="background" args={["#d9dbd8"]} />
         <Lightformer intensity={2.2} position={[0, 5, 0]} rotation-x={Math.PI / 2} scale={[8, 8, 1]} />
         <Lightformer intensity={1.6} position={[5, 2, 4]} target={[0, 0, 0]} scale={[4, 3, 1]} />
@@ -29,9 +29,9 @@ function Lights({ layout }: { layout: Layout }) {
       </Environment>
       <directionalLight
         position={[target[0] + 2.6 * side, 5.4, target[2] + 1.6]}
-        intensity={1.75}
+        intensity={1.7}
         color="#fff8ee"
-        castShadow
+        castShadow={!plan}
         shadow-mapSize={[2048, 2048]}
         shadow-radius={6}
         shadow-bias={-0.0003}
@@ -59,10 +59,10 @@ function Kitchen() {
   return (
     <>
       <Rig design={design} layout={layout} />
-      <Lights layout={layout} />
-      <Room layout={layout} />
+      <Lights layout={layout} plan={view === "plan"} />
+      <Room layout={layout} plan={view === "plan"} />
       {showUnits && <AllUnits layout={layout} />}
-      <Worktops design={design} layout={layout} material={material} />
+      <Worktops design={step === "layout" ? { ...design, sink: null, hob: null, holes: [] } : design} layout={layout} material={material} />
       {step !== "layout" && design.upstands && <Upstands design={design} layout={layout} material={material} />}
       {step !== "layout" && <Fittings design={design} layout={layout} />}
       {(step === "layout" || step === "measure" || (step === "review" && view !== "close")) && <NamePins design={design} layout={layout} />}
@@ -82,7 +82,7 @@ function Kitchen() {
 export default function Scene({ onLost }: { onLost: () => void }) {
   return (
     <Canvas
-      shadows={{ type: PCFSoftShadowMap }}
+      shadows={{ type: PCFShadowMap }}
       frameloop="demand"
       dpr={[1, 2]}
       camera={{ fov: 26, near: 0.1, far: 60, position: [6, 5, 7] }}

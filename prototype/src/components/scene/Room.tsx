@@ -1,16 +1,18 @@
 "use client";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
-import type { Group, Mesh } from "three";
+import type { Mesh } from "three";
 import type { Layout, Top } from "@/lib/layout";
 import { M, topMatrix, UNIT_TOP } from "./geometry";
 
 const WALL_H = 1.5;
+/** From above, tall walls lean over the worktops, so the plan uses low ones. */
+const PLAN_H = 0.03;
 const T = 0.1;
 const PLINTH = 0.12;
 
 /** A plain wall that hides itself when you look at it from behind. */
-function Wall({ at, size, facing }: { at: [number, number]; size: [number, number]; facing: [number, number] }) {
+function Wall({ at, size, facing, high }: { at: [number, number]; size: [number, number]; facing: [number, number]; high: number }) {
   const ref = useRef<Mesh>(null);
   useFrame(({ camera }) => {
     if (!ref.current) return;
@@ -18,14 +20,15 @@ function Wall({ at, size, facing }: { at: [number, number]; size: [number, numbe
     ref.current.visible = front > T;
   });
   return (
-    <mesh ref={ref} position={[at[0], WALL_H / 2, at[1]]} receiveShadow>
-      <boxGeometry args={[size[0], WALL_H, size[1]]} />
+    <mesh ref={ref} position={[at[0], high / 2, at[1]]} receiveShadow>
+      <boxGeometry args={[size[0], high, size[1]]} />
       <meshStandardMaterial color="#f3f2ee" roughness={0.95} />
     </mesh>
   );
 }
 
-export function Room({ layout }: { layout: Layout }) {
+export function Room({ layout, plan }: { layout: Layout; plan: boolean }) {
+  const high = plan ? PLAN_H : WALL_H;
   const { x0, x1, z1, left, right, front } = layout.room;
   const a = x0 * M;
   const b = x1 * M;
@@ -37,10 +40,10 @@ export function Room({ layout }: { layout: Layout }) {
         <boxGeometry args={[w + (left ? T : 0) + (right ? T : 0), 0.06, z + T]} />
         <meshStandardMaterial color="#e4e3dd" roughness={0.9} />
       </mesh>
-      <Wall at={[(a + b) / 2, -T / 2]} size={[w + (left ? T * 2 : 0) + (right ? T * 2 : 0), T]} facing={[0, 1]} />
-      {left && <Wall at={[a - T / 2, z / 2]} size={[T, z]} facing={[1, 0]} />}
-      {right && <Wall at={[b + T / 2, z / 2]} size={[T, z]} facing={[-1, 0]} />}
-      {front && <Wall at={[(a + b) / 2, z + T / 2]} size={[w + T * 2, T]} facing={[0, -1]} />}
+      <Wall high={high} at={[(a + b) / 2, -T / 2]} size={[w + (left ? T * 2 : 0) + (right ? T * 2 : 0), T]} facing={[0, 1]} />
+      {left && <Wall high={high} at={[a - T / 2, z / 2]} size={[T, z]} facing={[1, 0]} />}
+      {right && <Wall high={high} at={[b + T / 2, z / 2]} size={[T, z]} facing={[-1, 0]} />}
+      {front && <Wall high={high} at={[(a + b) / 2, z + T / 2]} size={[w + T * 2, T]} facing={[0, -1]} />}
     </group>
   );
 }
@@ -66,8 +69,8 @@ function Units({ top, hideCorner }: { top: Top; hideCorner: { left: number; righ
   const isle = top.id === "I";
   const over = 0.02;
   // Doors start where the other run's units stop.
-  const l = hideCorner.left ? hideCorner.left * M - over : isle || top.leftEnd === "open" ? over : 0;
-  const r = top.length * M - (hideCorner.right ? hideCorner.right * M - over : isle || top.rightEnd === "open" ? over : 0);
+  const l = hideCorner.left ? hideCorner.left * M - over : isle || top.leftEnd === "open" ? over : top.leftEnd === "stops" ? -over : 0;
+  const r = top.length * M - (hideCorner.right ? hideCorner.right * M - over : isle || top.rightEnd === "open" ? over : top.rightEnd === "stops" ? -over : 0);
   const back = top.depth * M - (isle ? over : 0);
   const wide = r - l;
   if (wide < 0.1) return null;
@@ -78,8 +81,8 @@ function Units({ top, hideCorner }: { top: Top; hideCorner: { left: number; righ
   const bodyR = hideCorner.right ? top.length * M : r;
   return (
     <group matrixAutoUpdate={false} matrix={matrix}>
-      <Box from={[l, over + 0.05, 0]} to={[r, over + 0.07, PLINTH]} color={PLINTH_C} />
-      <Box from={[l, over + 0.019, PLINTH]} to={[r, over + 0.03, z - 0.004]} color={GAP} />
+      <Box from={[l + 0.018, over + 0.05, 0]} to={[r - 0.018, over + 0.07, PLINTH]} color={PLINTH_C} />
+      <Box from={[l + 0.018, over + 0.0195, PLINTH]} to={[r - 0.018, over + 0.03, z - 0.004]} color={GAP} />
       {Array.from({ length: n }, (_, i) => (
         <Box
           key={i}
@@ -88,17 +91,16 @@ function Units({ top, hideCorner }: { top: Top; hideCorner: { left: number; righ
           color={DOOR}
         />
       ))}
-      <Box from={[bodyL, over + (hideCorner.left ? 0.03 : 0), 0]} to={[bodyL + 0.018, back, z]} color={DOOR} />
-      <Box from={[bodyR - 0.018, over + (hideCorner.right ? 0.03 : 0), 0]} to={[bodyR, back, z]} color={DOOR} />
+      <Box from={[bodyL, over + 0.0195, 0]} to={[bodyL + 0.018, back, z]} color={DOOR} />
+      <Box from={[bodyR - 0.018, over + 0.0195, 0]} to={[bodyR, back, z]} color={DOOR} />
       <Box from={[bodyL, back - 0.012, 0]} to={[bodyR, back, z]} color={DOOR} />
     </group>
   );
 }
 
 export function AllUnits({ layout }: { layout: Layout }) {
-  const ref = useRef<Group>(null);
   return (
-    <group ref={ref}>
+    <group>
       {layout.tops.map((t) => (
         <Units key={t.id} top={t} hideCorner={{ left: t.metLeft, right: t.metRight }} />
       ))}

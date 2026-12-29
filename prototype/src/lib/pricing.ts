@@ -153,7 +153,7 @@ export function quote(d: Design): Quote {
   }
   if (d.edge !== "square") {
     const m = tops.reduce((a, t) => a + openEdge(t), 0) / 1000;
-    finish.push({ label: `${EDGE_LABEL[d.edge]}, ${m.toFixed(1)} m`, price: Math.round(m * FEES.edgePerMetre) });
+    finish.push({ label: `Edge profile, ${EDGE_LABEL[d.edge].toLowerCase()}, ${m.toFixed(1)} m`, price: Math.round(m * FEES.edgePerMetre) });
   }
   if (d.oil) {
     const m = tops.reduce((a, t) => a + t.length, 0) / 1000;
