@@ -26,6 +26,23 @@ npm run lint --prefix prototype
 npm run build --prefix prototype
 ```
 
+### Online, with Cloudflare Pages
+
+The build is a plain folder, `prototype/out`, so any static host can serve it. Cloudflare Pages builds it from GitHub on
+every push. Its settings:
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `other-worktops`, until it is merged into `main` |
+| Framework preset | Next.js (Static HTML Export) |
+| Build command | `npm run build` |
+| Build output directory | `out` |
+| Root directory | `prototype` |
+
+`prototype/.node-version` sets the Node version, and `prototype/public/_headers` keeps search engines away. The page is
+**public**, and every screen says "Prototype, not for orders". Nothing that needs a server, such as the cut-list
+calculator and its key, can run there.
+
 ### On a Mac
 
 Keep the project outside Desktop and Documents, for example in `~/Developer`. iCloud may sync those two

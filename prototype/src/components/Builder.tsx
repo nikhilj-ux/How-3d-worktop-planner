@@ -48,6 +48,8 @@ const hasWebGL = () => {
 };
 const never = () => () => {};
 
+const here = () => ["localhost", "127.0.0.1"].includes(location.hostname);
+
 type DialogId = "save" | "basket" | "quote" | null;
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -92,7 +94,7 @@ function SaveDialog({ onClose }: { onClose: () => void }) {
         {copied === "yes" ? "Copied" : "Copy link"}
       </Button>
       <p role="status" className="mt-3 text-ink-2">
-        {copied === "no" ? "We could not copy it. Select the link and copy it yourself." : "In this prototype the link only opens on this computer."}
+        {copied === "no" ? "We could not copy it. Select the link and copy it yourself." : here() ? "While it runs on this computer, the link only opens here." : "Anyone with this link can open the design."}
       </p>
     </Dialog>
   );
@@ -145,7 +147,8 @@ function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
           </button>
         ))}
       </div>
-      <div className="absolute top-3 left-3 z-10 flex gap-2 md:top-6 md:left-6">
+      {/* Review has a fourth view, so a narrow window has no room for these as well. */}
+      <div className={`absolute top-3 left-3 z-10 flex gap-2 md:top-6 md:left-6 ${s.step === "review" ? "max-[1100px]:hidden" : ""}`}>
         <Round label="Undo" icon="undo" onClick={s.undo} off={!s.past.length} />
         {!small && <Round label="Redo" icon="redo" onClick={s.redo} off={!s.future.length} />}
       </div>
@@ -273,10 +276,13 @@ export function Builder() {
           <img src="/logo.svg" alt="" className="h-9 w-auto md:h-11" />
         </button>
       )}
+      {!small && <span className="mr-auto rounded bg-fill px-2 py-1 text-xs whitespace-nowrap text-ink-2 max-[1100px]:hidden">Prototype, not for orders</span>}
+      {!small && <span className="mr-auto rounded bg-fill px-2 py-1 text-xs text-ink-2 min-[1101px]:hidden">Prototype</span>}
       {at >= 0 &&
         (small ? (
-          <p className="font-semibold">
+          <p className="text-center leading-tight font-semibold">
             Step {at + 1} of {steps.length}: {steps[at].label}
+            <span className="block text-[11px] font-normal text-ink-2">Prototype, not for orders</span>
           </p>
         ) : (
           <nav aria-label="Steps">
@@ -297,7 +303,7 @@ export function Builder() {
           <Icon name="save" /> {!small && "Save"}
         </button>
       ) : (
-        <span className="text-xs text-ink-2">Prototype</span>
+        small && <span className="text-xs text-ink-2">Prototype, not for orders</span>
       )}
     </header>
   );
