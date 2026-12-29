@@ -5,7 +5,8 @@ measurements, place sinks and hobs, and see the price change as they go. The pla
 replace the current 2D builder.
 
 **Where it stands:** the designs are finished in Figma. The kitchen flow works as a local prototype,
-in Prime Oak only, with no basket.
+in Prime Oak only, with no basket. **Next:** the other products. Start with the
+[handover note](docs/handover.md).
 
 ## Run it
 

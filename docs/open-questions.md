@@ -13,6 +13,7 @@ The prototype follows the live builder, or uses a sensible guess, until then.
 - [Decide what to do about walls that are not square](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/6)
 - [Confirm how close a sink or hob can be to the edge](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/16)
 - [Confirm how custom offcuts are charged](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/17)
+- [Get flat, high-resolution pictures of every product](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/19)
 
 ## Still to build
 

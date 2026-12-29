@@ -2,6 +2,7 @@
 
 Read these before changing anything:
 
+- `docs/handover.md`: read this first when adding the other products
 - @README.md: what this is, how to run it, where things are
 - @docs/decisions.md: what is agreed. Do not reopen these without asking
 - @docs/live-builder-features.md: the names, fields, limits and prices to match
