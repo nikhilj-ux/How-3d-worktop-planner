@@ -46,5 +46,6 @@ it also left project files empty and broke the git history in a copy kept on the
 ## Read next
 
 - [Decisions](docs/decisions.md): what we agreed and why
+- [Features on the live builder](docs/live-builder-features.md): every field, option and price to match
 - [Cutting rules and prices](docs/cutting-rules-and-prices.md): the numbers the builder uses
 - [Open questions](docs/open-questions.md): what the workshop or the team still has to confirm

@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { PerspectiveCamera, Vector3 } from "three";
 import type { Design, Shape } from "@/lib/design";
 import { at, type Layout } from "@/lib/layout";
+import { boxOf } from "@/lib/rules";
 import { useStore } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
 
@@ -51,7 +52,10 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
   useEffect(() => {
     live.current = { design, layout };
   });
-  const placing = panel === "sink" || panel === "hob" ? design[panel]?.top : design.holes.find((h) => `hole-${h.id}` === panel)?.top;
+  const top = useStore((s) => s.top);
+  const f = design.features[top];
+  // Frame the sink or hob again when a different one is picked, and each new hole.
+  const placing = panel && [top, panel === "sink" && f.sink ? [f.sink.fit, f.sink.model, f.sink.own] : panel === "holes" ? f.holes?.items.length : 0];
   // Move the camera when the kitchen changes size, not while something is dragged.
   const shapeKey = JSON.stringify([design.shape, design.island, design.sizes, placing]);
 
@@ -70,7 +74,9 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
     if (view === "plan") {
       from = new Vector3(0, 1, 0);
       const extra = small ? 0 : 260;
-      for (const t of l.tops)
+      // With a feature open, look only at the worktop it is on.
+      const one = panel && panel !== "upstands" ? l.tops.filter((t) => t.id === top) : [];
+      for (const t of one.length ? one : l.tops)
         for (const [u, v] of [[0, 0], [t.length, 0], [t.length, t.depth], [0, t.depth]] as const) {
           const p = at(t, u, v);
           P(p.x - extra, y, p.z - extra);
@@ -80,18 +86,19 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
       if (small) pads.b = 24;
       else pads.t = 112;
     } else if (view === "close") {
-      const cut = panel === "sink" || panel === "hob" ? d[panel] : null;
-      const hole = d.holes.find((h) => `hole-${h.id}` === panel);
-      const t = l.tops.find((x) => x.id === (cut ?? hole)?.top) ?? l.tops[0];
+      const t = l.tops.find((x) => x.id === top) ?? l.tops[0];
+      const cut = panel === "sink" || panel === "hob" ? boxOf(d, t, panel) : null;
+      const hole = panel === "holes" ? d.features[t.id].holes?.items.at(-1) : null;
+      const whole = panel === "sink" && !cut;
       const along = new Vector3(t.u.x, 0, t.u.z);
       const back = new Vector3(t.v.x, 0, t.v.z);
       const add = (u: number, v: number, yy: number) => {
         const p = at(t, u, v);
         P(p.x, yy, p.z);
       };
-      if (cut || hole) {
-        const mid = cut ? cut.left + cut.w / 2 : hole!.left;
-        const half = small ? Math.max(480, (cut?.w ?? 0) / 2 + 260) : Infinity;
+      if (cut || hole || whole) {
+        const mid = cut ? cut.left + cut.w / 2 : hole ? hole.left : t.length / 2;
+        const half = small && !whole ? Math.max(480, (cut?.w ?? 0) / 2 + 260) : Infinity;
         const a = Math.max(-40, mid - half);
         const b = Math.min(t.length + 40, mid + half);
         for (const u of [a, b]) for (const v of [-160, t.depth]) add(u, v, y);
@@ -131,7 +138,7 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
     const still = first.current || matchMedia("(prefers-reduced-motion: reduce)").matches;
     void c.setLookAt(eye.x, eye.y, eye.z, target.x, target.y, target.z, !still);
     first.current = false;
-  }, [refit, view, panel, shapeKey, size.width, size.height, camera, step]);
+  }, [refit, view, panel, shapeKey, size.width, size.height, camera, step, top]);
 
   useEffect(() => {
     const c = ref.current;

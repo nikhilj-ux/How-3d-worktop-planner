@@ -67,7 +67,7 @@ export function LayoutStep() {
           })}
         </div>
       </Group>
-      {gap !== null && gap < 900 && <Note>The smallest walkway around your island is {gap} mm. About 1,000 mm is comfortable.</Note>}
+      {gap !== null && gap < 900 && <Note>The smallest walkway around your island is {gap}mm. About 1,000mm is comfortable.</Note>}
     </>
   );
 }

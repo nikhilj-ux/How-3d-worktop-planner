@@ -3,11 +3,12 @@ import { Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import type { ReactNode } from "react";
 import { mm } from "@/lib/catalogue";
-import { TOP_NAME, type Design } from "@/lib/design";
+import { TOP_NAME, type Design, type Spot } from "@/lib/design";
 import { at, type Layout, type Top } from "@/lib/layout";
 import { planTop } from "@/lib/pricing";
-import { jointAt, type Issue } from "@/lib/rules";
+import { boxOf, jointAt, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
+import { barsAt } from "./Fittings";
 import { M, UNIT_TOP } from "./geometry";
 import { Label } from "./Labels";
 
@@ -48,7 +49,7 @@ export function NamePins({ design, layout }: { design: Design; layout: Layout })
   const y = UNIT_TOP + design.thickness * M;
   return layout.tops.map((t) => {
     // Keep the name off the sink or hob when there is one in the middle.
-    const busy = [design.sink, design.hob].find((c) => c?.top === t.id);
+    const busy = boxOf(design, t, "sink") ?? boxOf(design, t, "hob");
     const j = jointAt(planTop(t.length, t.depth, design.thickness));
     const mid = j !== null ? (t.metLeft + j) / 2 : (t.metLeft + t.length - t.metRight) / 2;
     const u = busy ? (busy.left + busy.w / 2 > t.length / 2 ? busy.left / 2 : (busy.left + busy.w + t.length) / 2) : mid;
@@ -78,8 +79,8 @@ export function SizeMarks({ design, layout, found }: { design: Design; layout: L
       const j = jointAt(planTop(t.length, t.depth, design.thickness));
       return (
         <group key={t.id}>
-          <Dim a={point(t, 0, v, y)} b={point(t, t.length, v, y)} label={`${mm(t.length)} mm`} bad={badLen} t={labelAt} />
-          {!small && <Dim a={point(t, end, 0, y)} b={point(t, end, t.depth, y)} label={`${mm(t.depth)} mm`} bad={badDep} />}
+          <Dim a={point(t, 0, v, y)} b={point(t, t.length, v, y)} label={`${mm(t.length)}mm`} bad={badLen} t={labelAt} />
+          {!small && <Dim a={point(t, end, 0, y)} b={point(t, end, t.depth, y)} label={`${mm(t.depth)}mm`} bad={badDep} />}
           {j !== null && (
             <>
               <Line points={[point(t, j, 0, y + 0.002), point(t, j, t.depth, y + 0.002)]} color={GREEN} lineWidth={2} dashed dashSize={0.05} gapSize={0.04} />
@@ -91,85 +92,119 @@ export function SizeMarks({ design, layout, found }: { design: Design; layout: L
     });
 }
 
+const SPOT_PLACE = (t: Top, s: Spot) => {
+  const [row, col] = s.split("-");
+  return { u: col === "left" ? 0 : col === "right" ? t.length : t.length / 2, v: row === "top" ? t.depth : row === "bottom" ? 0 : t.depth / 2 };
+};
+
 export function FeaturePins({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
   const y = UNIT_TOP + design.thickness * M;
-  const top = (id: string) => layout.tops.find((t) => t.id === id);
-  const bad = (k: string) => found.some((i) => i.target === k);
+  const small = useThree((s) => s.size.width < 700);
+  const active = useStore((s) => s.top);
   const out: ReactNode[] = [];
-  for (const k of ["sink", "hob"] as const) {
-    const c = design[k];
-    const t = c && top(c.top);
-    if (c && t)
-      out.push(
-        <Label key={k} kind={bad(k) ? "bad" : "pin"} at={point(t, c.left + c.w / 2, c.front + c.d / 2, y + (k === "sink" ? 0.02 : 0.16))} text={k === "sink" ? "Sink" : "Hob"} />,
-      );
+  // A phone only has room for one worktop's labels.
+  for (const t of layout.tops.filter((x) => !small || x.id === active)) {
+    const f = design.features[t.id];
+    const kind = (k: string, item?: number) => (found.some((i) => i.top === t.id && i.target === k && (item === undefined || i.item === item)) ? "bad" : "pin");
+    const pin = (key: string, k: "bad" | "pin", u: number, v: number, up: number, text: string) => out.push(<Label key={t.id + key} kind={k} at={point(t, u, v, y + up)} text={text} />);
+    for (const k of ["sink", "hob"] as const) {
+      const c = boxOf(design, t, k);
+      if (c) pin(k, kind(k), c.left + c.w / 2, t.depth - c.back - c.d / 2, k === "sink" ? 0.02 : 0.16, `${k === "sink" ? "Sink" : "Hob"}${f[k]!.later ? ", to confirm" : ""}`);
+    }
+    f.holes?.items.forEach((h, i) => pin(`h${h.id}`, kind("holes", h.id), h.left, t.depth - h.back, 0.12, `Hole ${i + 1}`));
+    f.irregular?.items.forEach((c, i) => pin(`c${c.id}`, kind("irregular", c.id), c.shape === "circle" ? c.left : c.left + c.w / 2, t.depth - (c.shape === "circle" ? c.back : c.back + c.d / 2), 0.1, `Cut-out ${i + 1}`));
+    if (f.joints?.type)
+      for (const s of f.joints.spots) {
+        const at = SPOT_PLACE(t, s);
+        pin(`j${s}`, "pin", at.u, at.v, 0.14, "Joint");
+      }
   }
-  for (const h of design.holes) {
-    const t = top(h.top);
-    if (t)
-      out.push(
-        <Label key={h.id} kind={bad(`hole-${h.id}`) ? "bad" : "pin"} at={point(t, h.left, t.depth - h.back, y + 0.12)} text={h.use === "tap" ? "Tap hole" : "Cable hole"} />,
-      );
-  }
-  if (design.cornerJoint)
-    for (const t of layout.tops)
-      if (t.leftEnd === "stops" || t.rightEnd === "stops")
-        out.push(
-          <Label key={`j${t.id}`} kind="pin" at={point(t, t.leftEnd === "stops" ? 0 : t.length, t.depth / 2, y + 0.14)} text="Corner joint" />,
-        );
   return <>{out}</>;
 }
 
-/** Outline and distances for the cut-out being placed. */
+/** What the open panel is about: outlines, distances and hidden steel. */
 export function PlacingMarks({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
   const panel = useStore((s) => s.panel);
+  const active = useStore((s) => s.top);
   const small = useThree((s) => s.size.width < 700);
   const y = UNIT_TOP + design.thickness * M + 0.003;
-  const wrong = found.filter((i) => i.target === panel);
-  const bad = wrong.length > 0;
-  const unit = (n: number) => (small ? mm(n) : `${mm(n)} mm`);
+  const t = layout.tops.find((x) => x.id === active);
+  if (!t || !panel) return null;
+  const f = design.features[t.id];
+  const wrong = found.filter((i) => i.target === panel && i.top === t.id);
+  const unit = (n: number) => (small ? mm(n) : `${mm(n)}mm`);
+  const near = (len: number) => (small ? Math.min(0.5, 270 / Math.max(1, len)) : 0.5);
+  // With several holes in a row, each distance sits next to its own hole.
+  const beside = (len: number) => Math.min(0.5, (small ? 200 : 170) / Math.max(1, len));
+  const lines = (pts: P3[], bad: boolean) => (
+    <>
+      <Line points={pts} color="#ffffff" lineWidth={5} depthTest={false} renderOrder={8} transparent />
+      <Line points={pts} color={bad ? RED : "#1f8964"} lineWidth={2.5} depthTest={false} renderOrder={9} transparent />
+    </>
+  );
 
   if (panel === "sink" || panel === "hob") {
-    const c = design[panel];
-    const t = c && layout.tops.find((x) => x.id === c.top);
-    if (!c || !t) return null;
-    const v = c.front + c.d / 2;
+    const c = boxOf(design, t, panel);
+    if (!c || f[panel]!.later) return null;
+    const front = t.depth - c.back - c.d;
+    const v = front + c.d / 2;
     const r = c.left + c.w;
-    const box: P3[] = [
-      point(t, c.left, c.front, y),
-      point(t, r, c.front, y),
-      point(t, r, c.front + c.d, y),
-      point(t, c.left, c.front + c.d, y),
-      point(t, c.left, c.front, y),
-    ];
-    const near = (len: number) => (small ? Math.min(0.5, 270 / Math.max(1, len)) : 0.5);
-    const badLeft = wrong.some((i) => i.field === "left" || i.field === "w");
-    const badFront = wrong.some((i) => i.field === "front" || i.field === "d");
-    const belfast = panel === "sink" && design.sink?.fit === "belfast";
+    const box: P3[] = [point(t, c.left, front, y), point(t, r, front, y), point(t, r, front + c.d, y), point(t, c.left, front + c.d, y), point(t, c.left, front, y)];
+    const badLeft = wrong.some((i) => i.field === "left" || i.field === "w" || i.field === "groove");
+    const badBack = wrong.some((i) => i.field === "back" || i.field === "d");
     return (
       <>
-        <Line points={box} color="#ffffff" lineWidth={5} depthTest={false} renderOrder={8} transparent />
-        <Line points={box} color={bad ? RED : "#1f8964"} lineWidth={2.5} depthTest={false} renderOrder={9} transparent />
+        {lines(box, wrong.length > 0)}
         {c.left > 0 && <Dim a={point(t, c.left, v, y)} b={point(t, 0, v, y)} label={unit(c.left)} bad={badLeft} t={near(c.left)} />}
-        {t.length - r > 0 && (
-          <Dim a={point(t, r, v, y)} b={point(t, t.length, v, y)} label={unit(t.length - r)} bad={badLeft} t={near(t.length - r)} />
-        )}
-        {!belfast && (
-          <Label kind={badFront ? "bad" : "dim"} at={point(t, c.left + c.w / 2, small ? -70 : -110, y)} text={`${mm(c.front)} mm to front edge`} />
-        )}
+        {t.length - r > 0 && <Dim a={point(t, r, v, y)} b={point(t, t.length, v, y)} label={unit(t.length - r)} bad={badLeft} t={near(t.length - r)} />}
+        {c.back > 0 && <Dim a={point(t, c.left + c.w * 0.15, t.depth - c.back, y)} b={point(t, c.left + c.w * 0.15, t.depth, y)} bad={badBack} />}
+        <Label kind={badBack ? "bad" : "dim"} at={point(t, c.left + c.w * 0.15, t.depth, y + 0.1)} text={`${mm(c.back)}mm from the back`} />
       </>
     );
   }
-  const h = design.holes.find((x) => `hole-${x.id}` === panel);
-  const t = h && layout.tops.find((x) => x.id === h.top);
-  if (!h || !t) return null;
-  const v = t.depth - h.back;
-  const near = (len: number) => (small ? Math.min(0.5, 270 / Math.max(1, len)) : 0.5);
-  return (
-    <>
-      <Dim a={point(t, h.left, v, y)} b={point(t, 0, v, y)} label={unit(h.left)} bad={bad} t={near(h.left)} />
-      <Dim a={point(t, h.left, v, y)} b={point(t, t.length, v, y)} label={unit(t.length - h.left)} bad={bad} t={near(t.length - h.left)} />
-      <Label kind={bad ? "bad" : "dim"} at={point(t, h.left, v - 170, y)} text={`${mm(h.back)} mm from the back`} />
-    </>
-  );
+  if (panel === "holes")
+    return f.holes?.items
+      .filter((h) => !h.later)
+      .map((h) => {
+        const bad = wrong.some((i) => i.item === h.id);
+        const v = t.depth - h.back;
+        return (
+          <group key={h.id}>
+            <Dim a={point(t, h.left, v, y)} b={point(t, 0, v, y)} label={unit(h.left)} bad={bad} t={beside(h.left)} />
+            <Label kind={bad ? "bad" : "dim"} at={point(t, h.left, v - 170, y)} text={`${mm(h.back)}mm from the back`} />
+          </group>
+        );
+      });
+  if (panel === "irregular")
+    return f.irregular?.items
+      .filter((c) => !c.later)
+      .map((c) => {
+        const circle = c.shape === "circle";
+        const v = t.depth - (circle ? c.back : c.back + c.d / 2);
+        return <Dim key={c.id} a={point(t, c.left, v, y)} b={point(t, 0, v, y)} label={unit(c.left)} bad={wrong.some((i) => i.item === c.id)} t={beside(c.left)} />;
+      });
+  if (panel === "cut")
+    return (
+      <>
+        <Dim a={point(t, 0, t.id === "A" ? t.depth + 170 : -150, y)} b={point(t, t.length, t.id === "A" ? t.depth + 170 : -150, y)} label={`${mm(t.length)}mm`} />
+        <Dim a={point(t, t.length / 2, 0, y)} b={point(t, t.length / 2, t.depth, y)} label={`${mm(t.depth)}mm`} />
+      </>
+    );
+  if (panel === "bar")
+    return barsAt(t, f).map((x) => (
+      <group key={x}>{lines([[x - 25, 50], [x + 25, 50], [x + 25, t.depth - 50], [x - 25, t.depth - 50], [x - 25, 50]].map(([u, v]) => point(t, u, v, y)), false)}</group>
+    ));
+  if (panel === "edge" && f.edge?.profile)
+    return f.edge.sides.map((s) => {
+      // Just outside the edge, so it does not cover the profile.
+      const o = 30;
+      const ends = { face: [[0, -o], [t.length, -o]], back: [[0, t.depth + o], [t.length, t.depth + o]], left: [[-o, 0], [-o, t.depth]], right: [[t.length + o, 0], [t.length + o, t.depth]] }[s];
+      return <Line key={s} points={ends.map(([u, v]) => point(t, u, v, y))} color="#1f8964" lineWidth={3} depthTest={false} renderOrder={9} transparent />;
+    });
+  if (panel === "joints" && f.joints)
+    return f.joints.spots.map((s) => {
+      const at = SPOT_PLACE(t, s);
+      return <Label key={s} kind="pin" at={point(t, at.u, at.v, y + 0.1)} text="Joint" />;
+    });
+  return null;
 }

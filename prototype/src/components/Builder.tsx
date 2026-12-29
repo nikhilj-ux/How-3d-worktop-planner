@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Button, Icon, LinkButton } from "@/components/ui";
 import { pounds } from "@/lib/catalogue";
 import { layout } from "@/lib/layout";
-import { quote } from "@/lib/pricing";
-import { issues, needsJoin } from "@/lib/rules";
-import { fromLink, save, STEPS, toLink, useStore, type View } from "@/store";
+import { featureLine, quote } from "@/lib/pricing";
+import { issues, needsJoin, ready, topOf, type Issue } from "@/lib/rules";
+import { fromLink, save, settled, STEPS, toLink, useStore, type View } from "@/store";
 import { FallbackPlan } from "./FallbackPlan";
 import { FeaturesStep } from "./steps/Features";
 import { LayoutStep } from "./steps/Layout";
@@ -68,7 +68,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
 }
 
 function SaveDialog({ onClose }: { onClose: () => void }) {
-  const d = useStore((s) => s.design);
+  const d = useStore(settled);
   const [saved] = useState(() => save(d));
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   const link = toLink(d);
@@ -110,7 +110,14 @@ function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
   if (no3d || lost)
     return (
       <div className="flex h-full flex-col p-4">
-        <p className="rounded-lg bg-white p-3">{lost ? "The 3D view stopped. Reload the page to bring it back." : "This browser cannot show 3D, so here is your plan. Everything else works."}</p>
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2">
+          <p>{lost ? "The 3D view stopped. Your design is safe." : "This browser cannot show 3D, so here is your plan. Everything else works."}</p>
+          {lost && (
+            <button type="button" className="min-h-11 shrink-0 font-semibold text-leaf hover:underline" onClick={() => setLost(false)}>
+              Bring 3D back
+            </button>
+          )}
+        </div>
         <div className="min-h-0 flex-1">
           <FallbackPlan />
         </div>
@@ -160,7 +167,16 @@ function Round({ label, icon, onClick, off, on }: { label: string; icon: "undo" 
   );
 }
 
-function useFooter(openBasket: () => void) {
+interface Footer {
+  note: string;
+  big: string;
+  label: string;
+  off?: boolean;
+  act?: () => void;
+  /** Also shows the live builder's Cancel button. */
+  cancel?: () => void;
+}
+function useFooter(openBasket: () => void): Footer {
   const s = useStore();
   const d = s.design;
   const found = issues(d);
@@ -169,6 +185,10 @@ function useFooter(openBasket: () => void) {
   const cuts = found.filter((i) => i.step === "features");
   const joins = needsJoin(d);
   const n = layout(d).tops.length;
+  const fix = (i: Issue) => {
+    s.pickTop(i.top);
+    s.open(i.target!);
+  };
 
   if (s.step === "layout") return { note: "Your layout", big: `${n} ${n === 1 ? "worktop" : "worktops"}`, label: "Choose material", act: () => s.go("material") };
   if (s.step === "material")
@@ -182,18 +202,20 @@ function useFooter(openBasket: () => void) {
     return { note: "Total so far, inc. VAT", big: total, label: "Add features", act: () => s.go("features") };
   }
   if (s.step === "features") {
+    if (s.panel === "upstands") return { note: "Total so far, inc. VAT", big: total, label: "Done", act: () => s.close(true), cancel: () => s.close(false) };
     if (s.panel) {
-      const mine = cuts.filter((i) => i.target === s.panel);
-      const name = s.panel === "sink" || s.panel === "hob" ? s.panel : "hole";
-      if (mine.length) return { note: `This position does not work yet`, big: total, label: `Move the ${name}`, off: true };
-      return { note: "Total so far, inc. VAT", big: total, label: s.panel === "sink" || s.panel === "hob" || s.panel.startsWith("hole-") ? `Save the ${name}` : "Done", act: () => s.open(null) };
+      const { panel, top } = s;
+      const wrong = panel === "cut" ? sizes.length > 0 : cuts.some((i) => i.target === panel && i.top === top);
+      const ok = ready(d.features[top], panel) && !wrong;
+      const line = featureLine(d, topOf(d, top)!, panel);
+      return { note: "Adds to your total", big: pounds(line?.price ?? 0), label: "Add feature to worktop", off: !ok, act: () => s.close(true), cancel: () => s.close(false) };
     }
-    if (cuts.length) return { note: "One feature needs moving", big: total, label: "Show me", act: () => s.open(cuts[0].target ?? null) };
-    return { note: "Total so far, inc. VAT", big: total, label: "Review", act: () => s.go("review") };
+    if (cuts.length) return { note: "One feature needs moving", big: total, label: "Show me", act: () => fix(cuts[0]) };
+    return { note: "Total inc. VAT", big: total, label: "Continue Order Summary", act: () => s.go("review") };
   }
   if (found.length || joins.length)
-    return { note: "Something needs fixing first", big: total, label: "Show me", act: () => { if (sizes.length || joins.length) s.go("measure"); else { s.go("features"); s.open(cuts[0].target ?? null); } } };
-  return { note: "Total inc. VAT, before delivery", big: total, label: "Add to basket", act: openBasket };
+    return { note: "Something needs fixing first", big: total, label: "Show me", act: () => { if (sizes.length || joins.length) s.go("measure"); else { s.go("features"); fix(cuts[0]); } } };
+  return { note: "Total for all worktops (Incl. Tax Excl. Shipping)", big: total, label: "Finalise and Add to basket", act: openBasket };
 }
 
 export function Builder() {
@@ -222,8 +244,11 @@ export function Builder() {
   }, [s.step, s.panel]);
 
   const at = STEPS.findIndex((x) => x.id === s.step);
-  const home = () => useStore.setState({ step: "start", panel: null });
-  const back = () => (s.panel ? s.open(null) : at <= 0 ? home() : s.go(STEPS[at - 1].id));
+  const home = () => {
+    s.close(false);
+    useStore.setState({ step: "start" });
+  };
+  const back = () => (s.panel ? s.close(false) : at <= 0 ? home() : s.go(STEPS[at - 1].id));
 
   const header = (
     <header className="flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-line bg-white px-4 md:h-[72px] md:px-8">
@@ -299,18 +324,29 @@ export function Builder() {
               </button>
             )}
             {!(small && folded) && (
-              <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-5 min-[900px]:p-7">
+              <div ref={scroller} className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-5 min-[900px]:p-7">
                 {step}
               </div>
             )}
-            <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] min-[900px]:min-h-28 min-[900px]:px-7">
-              <div aria-live="polite" className="min-w-0">
+            <footer className={`shrink-0 border-t border-line px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] min-[900px]:px-7 ${footer.cancel || footer.label.length > 18 ? "space-y-2.5 min-[900px]:pb-5" : "flex items-center justify-between gap-3 min-[900px]:min-h-28"}`}>
+              <div aria-live="polite" className={footer.cancel || footer.label.length > 18 ? "flex items-center justify-between gap-3" : "min-w-0"}>
                 <p className="text-xs leading-snug text-ink-2">{footer.note}</p>
                 {footer.big && <p className="text-xl leading-tight font-semibold min-[900px]:text-2xl">{footer.big}</p>}
               </div>
-              <Button disabled={footer.off} onClick={footer.act}>
-                {footer.label}
-              </Button>
+              {footer.cancel ? (
+                <div className="grid grid-cols-[2fr_3fr] gap-3">
+                  <Button kind="secondary" onClick={footer.cancel}>
+                    Cancel
+                  </Button>
+                  <Button disabled={footer.off} onClick={footer.act} className="px-2!">
+                    {footer.label}
+                  </Button>
+                </div>
+              ) : (
+                <Button disabled={footer.off} onClick={footer.act} className={footer.label.length > 18 ? "w-full" : ""}>
+                  {footer.label}
+                </Button>
+              )}
             </footer>
           </section>
         </main>

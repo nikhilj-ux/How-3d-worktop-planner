@@ -16,6 +16,9 @@ const ICON = {
   eye: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   save: "M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5a3.8 3.8 0 0 1-.5 7.5M12 12v7M9.5 16.5L12 19l2.5-2.5",
+  up: "M6 15l6-6 6 6",
+  down: "M6 9l6 6 6-6",
+  pen: "M4 20l1-4L16 5l3 3L8 19z",
   bin: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
 } as const;
 
@@ -103,8 +106,8 @@ export function Choice<T extends string | number | boolean>({ label, options, va
 
 const show = (n: number) => n.toLocaleString("en-GB");
 
-/** A millimetre box. It passes on whole numbers as you type and tidies up when you leave it. */
-export function Field({ label, value, onChange, bad, max = 9999 }: { label: string; value: number; onChange: (n: number) => void; bad?: boolean; max?: number }) {
+/** A millimetre box, as on the live builder. It passes on whole numbers as you type and tidies up when you leave it. */
+export function Field({ label, value, onChange, bad, min = 0, max = 9999, hint, off }: { label: string; value: number; onChange?: (n: number) => void; bad?: boolean; min?: number; max?: number; hint?: ReactNode; off?: boolean }) {
   const id = useId();
   const [text, setText] = useState<string | null>(null);
   const hold = useStore((s) => s.hold);
@@ -116,18 +119,21 @@ export function Field({ label, value, onChange, bad, max = 9999 }: { label: stri
   // Dragging, undo or a fix can change the value while the box still holds typed text.
   const typed = text !== null && (parse(text) === null || parse(text) === value) ? text : null;
   const wrong = bad || (typed !== null && typed.trim() !== "" && parse(typed) === null);
+  const step = (by: number) => onChange?.(Math.max(min, Math.min(max, Math.round(value) + by)));
   return (
-    <div className="min-w-0 flex-1">
-      <label htmlFor={id} className={`mb-1.5 block text-sm font-semibold ${wrong ? "text-bad" : ""}`}>
+    <div className="row-span-3 grid min-w-0 grid-rows-subgrid content-start gap-y-0">
+      <label htmlFor={id} className={`mb-1.5 block self-end text-sm leading-snug ${wrong ? "text-bad" : ""}`}>
         {label}
       </label>
-      <div className={`flex h-12 items-center rounded-lg bg-white px-3 focus-within:outline-2 focus-within:outline-leaf ${wrong ? "border-2 border-bad" : "border border-line-2"}`}>
+      <div className={`flex h-12 items-stretch overflow-hidden rounded-lg focus-within:outline-2 focus-within:outline-leaf ${off ? "border border-line bg-fill text-ink-3" : wrong ? "border-2 border-bad bg-white" : "border border-line-2 bg-white"}`}>
         <input
           id={id}
           inputMode="numeric"
           autoComplete="off"
+          disabled={off}
           aria-invalid={wrong || undefined}
-          className="w-full min-w-0 bg-transparent text-base outline-none"
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          className="w-full min-w-0 bg-transparent pl-3 text-base font-semibold outline-none"
           value={typed ?? show(value)}
           onFocus={(e) => {
             hold();
@@ -138,23 +144,41 @@ export function Field({ label, value, onChange, bad, max = 9999 }: { label: stri
           onChange={(e) => {
             setText(e.target.value);
             const n = parse(e.target.value);
-            if (n !== null) onChange(n);
+            if (n !== null) onChange?.(n);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
+            const by = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+            if (!by) return;
+            e.preventDefault();
+            setText(null);
+            step(by * (e.shiftKey ? 10 : 1));
           }}
           onBlur={() => {
             setText(null);
             release();
           }}
         />
-        <span className="pl-2 text-sm text-ink-3">mm</span>
+        <span className="self-center px-2 text-sm text-ink-3">mm</span>
+        {/* Arrow keys do the same, so these stay out of the tab order. */}
+        <span className="grid w-9 shrink-0 grid-rows-2 border-l border-line">
+          {[1, -1].map((by) => (
+            <button key={by} type="button" tabIndex={-1} aria-label={`${by > 0 ? "Increase" : "Decrease"} ${label}`} disabled={off || (by < 0 ? value <= min : value >= max)} onClick={() => step(by)} className="grid place-items-center text-ink-2 enabled:hover:bg-soft disabled:text-line-2">
+              <Icon name={by > 0 ? "up" : "down"} size={14} />
+            </button>
+          ))}
+        </span>
       </div>
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1 text-[13px] leading-snug text-ink-2">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
 
-export const Fields = ({ children }: { children: ReactNode }) => <div className="flex gap-3">{children}</div>;
+export const Fields = ({ children }: { children: ReactNode }) => <div className="-mb-4 grid grid-cols-2 gap-x-3 [&>*]:mb-4">{children}</div>;
 
 export function Note({ icon = "info", children }: { icon?: "info" | "check"; children: ReactNode }) {
   return (
@@ -177,7 +201,7 @@ export function Problem({ issue }: { issue: Issue }) {
       <Icon name="warn" className="mt-px text-bad" />
       <div>
         <p className="font-semibold">{issue.title}</p>
-        <p>{issue.detail}</p>
+        {issue.detail && <p>{issue.detail}</p>}
         {issue.fix && (
           <button type="button" className="-mb-2 inline-flex min-h-11 items-center font-semibold text-brand underline" onClick={() => set(issue.fix!.design)}>
             {issue.fix.label}
@@ -202,15 +226,46 @@ export function Toggle({ title, detail, on, onChange }: { title: string; detail:
   );
 }
 
-export function RadioCard({ title, detail, side, on, onChange, name }: { title: string; detail: string; side?: string; on: boolean; onChange: () => void; name: string }) {
+/** The live builder's amber notice. */
+export const Tip = ({ children }: { children: ReactNode }) => (
+  <div className="flex gap-3 rounded-lg border border-[#f3d9a4] bg-[#fdf6e7] px-3.5 py-3">
+    <Icon name="info" className="mt-px text-[#b7791f]" />
+    <div>{children}</div>
+  </div>
+);
+
+export function Tick({ children, on, onChange }: { children: ReactNode; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-2.5">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="size-[18px] shrink-0 accent-leaf" />
+      <span>{children}</span>
+    </label>
+  );
+}
+
+export function Comment({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const id = useId();
+  const hold = useStore((s) => s.hold);
+  const release = useStore((s) => s.release);
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-base font-semibold">
+        Add a comment <span className="text-sm font-normal">(optional)</span>
+      </label>
+      <textarea id={id} rows={3} maxLength={500} value={value} placeholder="Type your comment here..." onFocus={hold} onBlur={release} onChange={(e) => onChange(e.target.value)} className="block w-full rounded-lg border border-line-2 px-3 py-2.5 text-base outline-leaf" />
+    </div>
+  );
+}
+
+export function RadioCard({ title, detail, side, on, onChange, name }: { title: string; detail?: ReactNode; side?: ReactNode; on: boolean; onChange: () => void; name: string }) {
   return (
     <label className={`flex cursor-pointer items-start gap-3 rounded-lg px-3.5 py-3 has-focus-visible:outline-2 has-focus-visible:outline-leaf ${on ? "border-2 border-leaf bg-leaf-soft" : "border border-line-2 bg-white hover:border-ink-3"}`}>
       <input type="radio" name={name} checked={on} onChange={onChange} className="mt-1 size-[18px] accent-leaf" />
       <span className="flex-1">
         <span className="block font-semibold">{title}</span>
-        <span className="block text-ink-2">{detail}</span>
+        {detail && <span className="block text-ink-2">{detail}</span>}
       </span>
-      {side && <span className="font-semibold">{side}</span>}
+      {side && <span className="text-right font-semibold">{side}</span>}
     </label>
   );
 }

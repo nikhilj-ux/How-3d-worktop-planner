@@ -2,9 +2,9 @@
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
-import type { Design } from "@/lib/design";
-import { islandClearance, islandHome, layout as makeLayout, toLocal, type Layout } from "@/lib/layout";
-import { WALKWAY, type Issue } from "@/lib/rules";
+import { withFeature, type Design } from "@/lib/design";
+import { islandClearance, islandHome, layout as makeLayout, toLocal, type Layout, type Top } from "@/lib/layout";
+import { boxOf, WALKWAY, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
 import { Label } from "./Labels";
@@ -61,73 +61,110 @@ const cursor = (c: string) => () => {
   document.body.style.cursor = c;
 };
 
-/** The sink, hob or hole being placed. */
-export function PlacingHandle({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
-  const panel = useStore((s) => s.panel);
+interface Thing {
+  /** The point the customer sees, from the left and from the back. */
+  left: number;
+  back: number;
+  /** From that point to the middle of the thing. */
+  dx: number;
+  dy: number;
+  w: number;
+  d: number;
+  /** Belfast sinks only slide sideways. */
+  slide?: boolean;
+  bad: boolean;
+  put: (d: Design, left: number, back: number) => Design;
+}
+
+function Handle({ top, y, thing }: { top: Top; y: number; thing: Thing }) {
   const set = useStore((s) => s.set);
-  const y = UNIT_TOP + design.thickness * M;
-  const cut = panel === "sink" || panel === "hob" ? design[panel] : null;
-  const hole = design.holes.find((h) => `hole-${h.id}` === panel) ?? null;
-  const top = layout.tops.find((t) => t.id === (cut ?? hole)?.top);
-  const was = useRef({ left: 0, across: 0 });
+  const was = useRef({ left: 0, back: 0 });
   const down = useSurfaceDrag(
     y,
     () => {
-      if (cut) was.current = { left: cut.left, across: cut.front };
-      else if (hole) was.current = { left: hole.left, across: hole.back };
+      was.current = { left: thing.left, back: thing.back };
     },
     (x, z, x0, z0) => {
-      if (!top) return;
       const a = toLocal(top, x0, z0);
       const b = toLocal(top, x, z);
-      const left = was.current.left + b.u - a.u;
-      const clamp = (n: number, hi: number) => Math.round(Math.max(0, Math.min(hi, n)));
-      set((d) => {
-        if (cut && (panel === "sink" || panel === "hob") && d[panel]) {
-          const c = d[panel];
-          const fixed = panel === "sink" && d.sink?.fit === "belfast";
-          const next = {
-            ...c,
-            left: clamp(left, top.length - c.w),
-            front: fixed ? c.front : clamp(was.current.across + b.v - a.v, top.depth - c.d),
-          };
-          return next.left === c.left && next.front === c.front ? d : { ...d, [panel]: next };
-        }
-        if (!hole) return d;
-        const r = hole.dia / 2;
-        return {
-          ...d,
-          holes: d.holes.map((h) =>
-            h.id === hole.id
-              ? { ...h, left: Math.max(r, clamp(left, top.length - r)), back: Math.max(r, clamp(was.current.across - (b.v - a.v), top.depth - r)) }
-              : h,
-          ),
-        };
-      });
+      const clamp = (n: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(Math.max(lo, hi), n)));
+      // Keep the whole thing on the worktop.
+      const left = clamp(was.current.left + b.u - a.u, thing.w / 2 - thing.dx, top.length - thing.w / 2 - thing.dx);
+      const back = thing.slide ? thing.back : clamp(was.current.back - (b.v - a.v), thing.d / 2 - thing.dy, top.depth - thing.d / 2 - thing.dy);
+      if (left !== thing.left || back !== thing.back) set((d) => thing.put(d, left, back));
     },
   );
   useEffect(() => cursor(""), []);
-  if (!top || !(cut || hole)) return null;
-  const u = cut ? cut.left + cut.w / 2 : hole!.left;
-  const v = cut ? cut.front + cut.d / 2 : top.depth - hole!.back;
-  const w = cut ? Math.max(cut.w, 260) : 240;
-  const d = cut ? Math.max(cut.d, 260) : 240;
+  const w = Math.max(thing.w, 240);
+  const d = Math.max(thing.d, 240);
   const sideways = Math.abs(top.u.x) > 0.5;
-  const p = point(top, u, v, y + 0.02);
+  const p = point(top, thing.left + thing.dx, top.depth - thing.back - thing.dy, y + 0.02);
   return (
     <>
-      <mesh
-        position={p}
-        onPointerDown={down}
-        onPointerOver={cursor("grab")}
-        onPointerOut={cursor("")}
-      >
+      <mesh position={p} onPointerDown={down} onPointerOver={cursor("grab")} onPointerOut={cursor("")}>
         <boxGeometry args={[(sideways ? w : d) * M, 0.04, (sideways ? d : w) * M]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      <Label at={p} kind={found.some((i) => i.target === panel) ? "grip-bad" : "grip"} text="" />
+      <Label at={p} kind={thing.bad ? "grip-bad" : "grip"} text="" />
     </>
   );
+}
+
+/** Whatever the open panel lets you place: a sink, a hob, holes or cut-outs. */
+export function PlacingHandles({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
+  const panel = useStore((s) => s.panel);
+  const active = useStore((s) => s.top);
+  const top = layout.tops.find((t) => t.id === active);
+  if (!top || !panel) return null;
+  const f = design.features[top.id];
+  const y = UNIT_TOP + design.thickness * M;
+  const bad = (item?: number) => found.some((i) => i.target === panel && i.top === top.id && i.item === item);
+  const things: [string, Thing][] = [];
+
+  if (panel === "sink" || panel === "hob") {
+    const c = boxOf(design, top, panel);
+    if (c && !f[panel]!.later)
+      things.push([
+        panel,
+        {
+          left: c.left,
+          back: c.back,
+          dx: c.w / 2,
+          dy: c.d / 2,
+          w: c.w,
+          d: c.d,
+          slide: panel === "sink" && f.sink!.fit === "belfast",
+          bad: bad(),
+          put: (d, left, back) => {
+            const now = d.features[top.id][panel];
+            return now ? withFeature(d, top.id, panel, { ...now, left, back } as never) : d;
+          },
+        },
+      ]);
+  }
+  if (panel === "holes")
+    for (const h of f.holes?.items ?? [])
+      if (!h.later)
+        things.push([
+          `h${h.id}`,
+          { left: h.left, back: h.back, dx: 0, dy: 0, w: h.dia, d: h.dia, bad: bad(h.id), put: (d, left, back) => {
+            const now = d.features[top.id].holes;
+            return now ? withFeature(d, top.id, "holes", { ...now, items: now.items.map((x) => (x.id === h.id ? { ...x, left, back } : x)) }) : d;
+          } },
+        ]);
+  if (panel === "irregular")
+    for (const c of f.irregular?.items ?? [])
+      if (!c.later) {
+        const round = c.shape === "circle";
+        things.push([
+          `c${c.id}`,
+          { left: c.left, back: c.back, dx: round ? 0 : c.w / 2, dy: round ? 0 : c.d / 2, w: round ? c.r * 2 : c.w, d: round ? c.r * 2 : c.d, bad: bad(c.id), put: (d, left, back) => {
+            const now = d.features[top.id].irregular;
+            return now ? withFeature(d, top.id, "irregular", { ...now, items: now.items.map((x) => (x.id === c.id ? { ...x, left, back } : x)) }) : d;
+          } },
+        ]);
+      }
+  return things.map(([key, thing]) => <Handle key={top.id + key} top={top} y={y} thing={thing} />);
 }
 
 /** Move the island by dragging it. It stops 600 mm from the other worktops. */

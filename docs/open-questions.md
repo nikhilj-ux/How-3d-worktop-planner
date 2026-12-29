@@ -1,18 +1,18 @@
 # Open questions
 
 Each one is a GitHub issue, and the issue holds the detail. When one is settled, close it and update
-[Decisions](decisions.md) or [Cutting rules and prices](cutting-rules-and-prices.md).
+[Decisions](decisions.md), [Features on the live builder](live-builder-features.md) or
+[Cutting rules and prices](cutting-rules-and-prices.md).
 
 ## The workshop or the team must confirm
 
-The prototype uses a sensible guess for these until then.
+The prototype follows the live builder, or uses a sensible guess, until then.
 
-- [Confirm the price of a joint](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/1)
-- [Confirm the spacing around tap and cable holes](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/2)
 - [Confirm the smallest cut-out and the corner limits](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/3)
-- [Confirm the oiling price for deep worktops](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/4)
 - [Settle three rules where the help centre and the calculator disagree](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/5)
 - [Decide what to do about walls that are not square](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/6)
+- [Confirm how close a sink or hob can be to the edge](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/16)
+- [Confirm how custom offcuts are charged](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/17)
 
 ## Still to build
 
@@ -25,3 +25,10 @@ The prototype uses a sensible guess for these until then.
 - [Tell customers when a sold out board changes the price](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/13)
 - [Add accurate models of the sinks we sell](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/14)
 - [Test on real phones and with real customers](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/15)
+- [Add the "See how it works" guides](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/18)
+
+## Settled
+
+- [Confirm the price of a joint](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/1)
+- [Confirm the spacing around tap and cable holes](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/2)
+- [Confirm the oiling price for deep worktops](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/4)

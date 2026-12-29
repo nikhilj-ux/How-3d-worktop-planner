@@ -2,7 +2,9 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import type { Mesh } from "three";
+import type { Design } from "@/lib/design";
 import type { Layout, Top } from "@/lib/layout";
+import { trimFor } from "@/lib/outline";
 import { M, topMatrix, UNIT_TOP } from "./geometry";
 
 const WALL_H = 1.5;
@@ -64,13 +66,13 @@ const GAP = "#9d9a92";
 const PLINTH_C = "#cfccc4";
 
 /** Plain units under one worktop. No lids, so a sink bowl shows through the cut-out. */
-function Units({ top, hideCorner }: { top: Top; hideCorner: { left: number; right: number } }) {
+function Units({ top, hideCorner, trim }: { top: Top; hideCorner: { left: number; right: number }; trim: { left: number; right: number } }) {
   const matrix = useMemo(() => topMatrix(top, 0), [top]);
   const isle = top.id === "I";
   const over = 0.02;
   // Doors start where the other run's units stop.
-  const l = hideCorner.left ? hideCorner.left * M - over : isle || top.leftEnd === "open" ? over : top.leftEnd === "stops" ? -over : 0;
-  const r = top.length * M - (hideCorner.right ? hideCorner.right * M - over : isle || top.rightEnd === "open" ? over : top.rightEnd === "stops" ? -over : 0);
+  const l = hideCorner.left ? hideCorner.left * M - over : isle || top.leftEnd === "open" ? over + trim.left * M : top.leftEnd === "stops" ? -over : 0;
+  const r = top.length * M - (hideCorner.right ? hideCorner.right * M - over : isle || top.rightEnd === "open" ? over + trim.right * M : top.rightEnd === "stops" ? -over : 0);
   const back = top.depth * M - (isle ? over : 0);
   const wide = r - l;
   if (wide < 0.1) return null;
@@ -98,12 +100,13 @@ function Units({ top, hideCorner }: { top: Top; hideCorner: { left: number; righ
   );
 }
 
-export function AllUnits({ layout }: { layout: Layout }) {
+export function AllUnits({ layout, design }: { layout: Layout; design: Design }) {
   return (
     <group>
-      {layout.tops.map((t) => (
-        <Units key={t.id} top={t} hideCorner={{ left: t.metLeft, right: t.metRight }} />
-      ))}
+      {layout.tops.map((t) => {
+        const f = design.features[t.id];
+        return <Units key={t.id} top={t} hideCorner={{ left: t.metLeft, right: t.metRight }} trim={{ left: trimFor(f, "left"), right: trimFor(f, "right") }} />;
+      })}
     </group>
   );
 }

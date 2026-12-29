@@ -1,6 +1,9 @@
-import { ExtrudeGeometry, Float32BufferAttribute, Matrix4, Path, Shape, Vector3, type BufferGeometry } from "three";
+import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Matrix4, Path, Shape, ShapeUtils, Vector2, Vector3 } from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { EdgeId, Side } from "@/lib/design";
+import { EDGE, type Cut } from "@/lib/features";
 import type { Top } from "@/lib/layout";
+import type { Loop, P, Piece } from "@/lib/outline";
 
 /** Millimetres to metres. */
 export const M = 0.001;
@@ -28,62 +31,101 @@ export function roundedRect(path: Path, x: number, y: number, w: number, d: numb
   return path;
 }
 
-export interface SlabSpec {
-  /** Along the worktop, in metres. */
-  from: number;
-  to: number;
-  depth: number;
-  thickness: number;
-  bevel: number;
-  /** Corner radii: front left, front right, back right, back left. */
-  radii: [number, number, number, number];
-  rects: { x: number; y: number; w: number; d: number; r: number }[];
-  circles: { x: number; y: number; r: number }[];
-  /** A Belfast sink opens the front edge. */
-  notch: { x: number; w: number; d: number; r: number } | null;
-}
-
 const TILE_U = 4;
 const TILE_V = 1;
+/** Plain edges get a hair of a chamfer, so they catch the light. */
+const PLAIN: Cut = { kind: "chamfer", size: 1.2 };
 
-export function slab(s: SlabSpec, offset: [number, number]): BufferGeometry {
-  const [fl, fr, br, bl] = s.radii;
-  const shape = new Shape();
-  shape.moveTo(s.from + fl, 0);
-  if (s.notch) {
-    const { x, w, d, r } = s.notch;
-    shape.lineTo(x, 0);
-    shape.lineTo(x, d - r);
-    shape.absarc(x + r, d - r, r, Math.PI, Math.PI / 2, true);
-    shape.lineTo(x + w - r, d);
-    shape.absarc(x + w - r, d - r, r, Math.PI / 2, 0, true);
-    shape.lineTo(x + w, 0);
-  }
-  shape.lineTo(s.to - fr, 0);
-  if (fr) shape.absarc(s.to - fr, fr, fr, -Math.PI / 2, 0, false);
-  shape.lineTo(s.to, s.depth - br);
-  if (br) shape.absarc(s.to - br, s.depth - br, br, 0, Math.PI / 2, false);
-  shape.lineTo(s.from + bl, s.depth);
-  if (bl) shape.absarc(s.from + bl, s.depth - bl, bl, Math.PI / 2, Math.PI, false);
-  shape.lineTo(s.from, fl);
-  if (fl) shape.absarc(s.from + fl, fl, fl, Math.PI, Math.PI * 1.5, false);
+/** How far an edge shape steps back, this far in from the top or bottom face. */
+const step = (c: Cut, from: number) =>
+  from >= c.size ? 0 : c.kind === "chamfer" ? c.size - from : c.size - Math.sqrt(c.size ** 2 - (c.size - from) ** 2);
 
-  for (const h of s.rects) shape.holes.push(roundedRect(new Path(), h.x, h.y, h.w, h.d, h.r));
-  for (const c of s.circles) shape.holes.push(new Path().absarc(c.x, c.y, c.r, 0, Math.PI * 2, false));
-
-  const b = Math.min(s.bevel, s.thickness * 0.3);
-  const raw = new ExtrudeGeometry(shape, {
-    depth: s.thickness - b * 2,
-    bevelEnabled: true,
-    bevelThickness: b,
-    bevelSize: b,
-    bevelOffset: -b,
-    bevelSegments: b > 0.002 ? 4 : 2,
-    curveSegments: 20,
+/** Moves every point of a loop into the wood by its own stretch's distance. */
+function inset(loop: Loop, by: number[]): P[] {
+  const n = loop.pts.length;
+  const normal = (i: number): P => {
+    const a = loop.pts[i];
+    const b = loop.pts[(i + 1) % n];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+  };
+  return loop.pts.map((p, i) => {
+    const k = (i + n - 1) % n;
+    const m = normal(k);
+    const o = normal(i);
+    const dot = m[0] * o[0] + m[1] * o[1];
+    if (dot > 0.9) {
+      const q = (by[k] + by[i]) / 2 / (1 + dot);
+      return [p[0] + (m[0] + o[0]) * q, p[1] + (m[1] + o[1]) * q];
+    }
+    const d = Math.max(0.05, 1 - dot * dot);
+    const x = (by[k] - by[i] * dot) / d;
+    const y = (by[i] - by[k] * dot) / d;
+    return [p[0] + m[0] * x + o[0] * y, p[1] + m[1] * x + o[1] * y];
   });
-  raw.translate(0, 0, b);
-  const g = toCreasedNormals(raw, 0.7);
-  raw.dispose();
+}
+
+/** One piece of worktop, with each side's own edge profile. Millimetres in, metres out. */
+export function solid(piece: Piece, thickness: number, edge: { profile: EdgeId; sides: Side[] } | null, offset: [number, number]): BufferGeometry {
+  const shaped = edge ? EDGE[edge.profile] : null;
+  const cuts = (side: Side | null) => {
+    const on = shaped && side && edge!.sides.includes(side);
+    return { top: on ? shaped.top : PLAIN, bottom: (on && shaped.bottom) || PLAIN };
+  };
+  const loops = [piece.outer, ...piece.holes];
+  // Every stretch uses the same heights, so neighbouring edge shapes meet exactly at the corners.
+  const heights = new Set([0, thickness, PLAIN.size, thickness - PLAIN.size]);
+  const add = (c: Cut, up: (n: number) => number) => {
+    const n = c.kind === "round" ? 6 : 1;
+    for (let i = 1; i <= n; i++) heights.add(up(c.size * (1 - Math.cos((Math.PI / 2) * (i / n)))));
+  };
+  if (shaped) {
+    add(shaped.top, (n) => thickness - n);
+    if (shaped.bottom) add(shaped.bottom, (n) => n);
+  }
+  const levels = [...heights].filter((z) => z >= 0 && z <= thickness).sort((a, b) => a - b);
+  const rings = levels.map((z) =>
+    loops.map((l) =>
+      inset(
+        l,
+        l.sides.map((s) => {
+          const c = cuts(s);
+          return Math.max(step(c.top, thickness - z), step(c.bottom, z));
+        }),
+      ),
+    ),
+  );
+
+  const pos: number[] = [];
+  const put = (p: P, z: number) => pos.push(p[0] * M, p[1] * M, z * M);
+  for (let k = 0; k + 1 < levels.length; k++)
+    loops.forEach((l, h) => {
+      const lo = rings[k][h];
+      const hi = rings[k + 1][h];
+      l.pts.forEach((_, i) => {
+        const n = (i + 1) % l.pts.length;
+        put(lo[i], levels[k]);
+        put(lo[n], levels[k]);
+        put(hi[n], levels[k + 1]);
+        put(lo[i], levels[k]);
+        put(hi[n], levels[k + 1]);
+        put(hi[i], levels[k + 1]);
+      });
+    });
+  const cap = (k: number, flip: boolean) => {
+    const [outer, ...holes] = rings[k];
+    const all = [outer, ...holes].flat();
+    const v = (l: P[]) => l.map((p) => new Vector2(p[0], p[1]));
+    for (const [a, b, c] of ShapeUtils.triangulateShape(v(outer), holes.map(v))) for (const i of flip ? [a, c, b] : [a, b, c]) put(all[i], levels[k]);
+  };
+  cap(0, true);
+  cap(levels.length - 1, false);
+
+  const raw = new BufferGeometry();
+  raw.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  raw.computeVertexNormals();
+  const g = toCreasedNormals(raw, 0.6);
+  if (g !== raw) raw.dispose();
 
   // Grain runs along the worktop and wraps over the edges.
   const p = g.getAttribute("position");
@@ -92,7 +134,7 @@ export function slab(s: SlabSpec, offset: [number, number]): BufferGeometry {
   for (let i = 0; i < p.count; i++) {
     let u = p.getX(i);
     let v = p.getY(i);
-    const drop = s.thickness - p.getZ(i);
+    const drop = thickness * M - p.getZ(i);
     if (Math.abs(n.getZ(i)) < 0.75) {
       if (Math.abs(n.getX(i)) > Math.abs(n.getY(i))) u += Math.sign(n.getX(i)) * drop;
       else v += Math.sign(n.getY(i)) * drop;

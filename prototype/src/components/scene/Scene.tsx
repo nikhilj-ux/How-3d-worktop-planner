@@ -3,11 +3,12 @@ import { Environment, Lightformer } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useMemo } from "react";
 import { NeutralToneMapping, PCFShadowMap } from "three";
+import { plain } from "@/lib/design";
 import { layout as makeLayout, type Layout } from "@/lib/layout";
 import { issues } from "@/lib/rules";
 import { useStore } from "@/store";
 import { Rig } from "./Camera";
-import { IslandHandle, PlacingHandle } from "./Drag";
+import { IslandHandle, PlacingHandles } from "./Drag";
 import { Fittings } from "./Fittings";
 import { M } from "./geometry";
 import { LabelLayer, LabelTracker } from "./Labels";
@@ -56,15 +57,16 @@ function Kitchen() {
   const oak = useOak();
   const clay = useClay();
   const material = step === "layout" ? clay : (oak ?? clay);
-  const placing = step === "features" && (panel === "sink" || panel === "hob" || !!panel?.startsWith("hole-"));
+  const placing = step === "features" && !!panel && panel !== "upstands";
+  const shown = useMemo(() => (step === "layout" ? { ...design, features: plain() } : design), [design, step]);
   return (
     <>
       <LabelTracker />
       <Rig design={design} layout={layout} />
       <Lights layout={layout} plan={view === "plan"} />
       <Room layout={layout} plan={view === "plan"} />
-      {showUnits && <AllUnits layout={layout} />}
-      <Worktops design={step === "layout" ? { ...design, sink: null, hob: null, holes: [] } : design} layout={layout} material={material} />
+      {showUnits && <AllUnits layout={layout} design={shown} />}
+      <Worktops design={shown} layout={layout} material={material} />
       {step !== "layout" && design.upstands && <Upstands design={design} layout={layout} material={material} />}
       {step !== "layout" && <Fittings design={design} layout={layout} />}
       {(step === "layout" || step === "measure" || (step === "review" && view !== "close")) && <NamePins design={design} layout={layout} />}
@@ -74,7 +76,7 @@ function Kitchen() {
       {placing && (
         <>
           <PlacingMarks design={design} layout={layout} found={found} />
-          <PlacingHandle design={design} layout={layout} found={found} />
+          <PlacingHandles design={design} layout={layout} found={found} />
         </>
       )}
     </>

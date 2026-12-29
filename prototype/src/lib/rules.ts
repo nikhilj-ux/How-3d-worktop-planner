@@ -1,34 +1,39 @@
-// What can and cannot be cut. The numbers are the cut-list calculator's.
+// What can and cannot be cut. Cut-out rules and their wording are the live builder's.
 import { mm } from "./catalogue";
-import { SINK_FIT, HOB, TOP_NAME, type Cutout, type Design, type Hole, type TopId } from "./design";
-import { allowance, corners, islandClearance, layout, topIds, type Top } from "./layout";
+import { TOP_NAME, USUAL_FRONT, HOB_SIZE, withFeature, type Box, type Design, type FeatureId, type Features, type Hole, type SinkTap, type TopId } from "./design";
+import { allowance, corners, islandClearance, layout, type Top } from "./layout";
 import { longestBoard, planTop, type TopPlan } from "./pricing";
 
-export const FRONT_MIN = 40;
-export const BACK_MIN = 40;
-export const END_GAP = 50;
+/** The live builder's least distances from a cut-out to the edge of the worktop. */
+export const END_GAP = 100;
+export const EDGE_GAP = 50;
+export const CUTOUT_MIN = 50;
+export const HOLE_EDGE = 10;
+export const HOLE_MIN = 20;
+export const HOLE_MAX = 100;
+export const IRREGULAR_MIN = 22;
+export const ELLIPSE_MIN = 100;
+export const RADIUS_MIN = 5;
+export const SINK_RADIUS_MIN = 5;
+/** Live does not know about these: from the calculator. */
 export const JOIN_GAP = 50;
-export const HOLE_EDGE = 40;
-const HOLE_TO_CUTOUT = 20;
 const MAX_WALL = 6000;
-const TAP_SPACE = 75;
 /** Room to stand between the two sides of a U. */
 export const WALKWAY = 600;
 /** A worktop must carry on this far past the one it meets. */
 const PAST_CORNER = 300;
-/** The smallest cut-out the workshop makes. */
-const CUTOUT_MIN = 200;
 
-export type Target = "sink" | "hob" | `hole-${number}`;
-export type Field = "length" | "depth" | "left" | "front" | "back" | "w" | "d";
+export type Field = "length" | "depth" | "left" | "back" | "w" | "d" | "dia" | "radius" | "groove" | "tap-left" | "tap-back" | "tap-dia";
 
 export interface Issue {
   step: "measure" | "features";
   top: TopId;
-  target?: Target;
+  target?: FeatureId;
+  /** Which hole or cut, when there can be several. */
+  item?: number;
   field?: Field;
   title: string;
-  detail: string;
+  detail?: string;
   /** No board in stock is big enough, so a different thickness may help. */
   noBoard?: boolean;
   fix?: { label: string; design: Design };
@@ -41,7 +46,16 @@ export function jointAt(plan: TopPlan | undefined): number | null {
   return plan?.ok && plan.pieces.length > 1 ? plan.pieces[0].length : null;
 }
 
-const endGap = (end: Top["leftEnd"], met: number) => (met ? met + JOIN_GAP : end === "stops" ? JOIN_GAP : END_GAP);
+const endGap = (met: number) => (met ? met + JOIN_GAP : END_GAP);
+
+/** The sink or hob on a worktop, or null when there is nothing to draw yet. */
+export function boxOf(d: Design, top: Top, what: "sink" | "hob"): Box | null {
+  const f = d.features[top.id];
+  if (what === "hob") return f.hob;
+  const s = f.sink;
+  if (!s || !s.fit || !(s.own || s.model)) return null;
+  return s.fit === "belfast" ? { ...s, back: top.depth - s.d } : s;
+}
 
 export interface Room {
   min: number;
@@ -51,20 +65,13 @@ export interface Room {
 }
 
 /** The stretch of worktop a cut-out may use, from its left edge to its right edge. */
-export function roomFor(d: Design, top: Top, skip: Target): Room {
+export function roomFor(d: Design, top: Top, skip: "sink" | "hob"): Room {
   const blocks: [number, number][] = [];
   const j = jointAt(planTop(top.length, top.depth, d.thickness));
   if (j !== null) blocks.push([j - JOIN_GAP, j + JOIN_GAP]);
-  const add = (c: Cutout | null, name: Target) => {
-    if (c && name !== skip && c.top === top.id) blocks.push([c.left - JOIN_GAP, c.left + c.w + JOIN_GAP]);
-  };
-  add(d.sink, "sink");
-  add(d.hob, "hob");
-  return {
-    min: endGap(top.leftEnd, top.metLeft),
-    max: top.length - endGap(top.rightEnd, top.metRight),
-    blocks,
-  };
+  const other = boxOf(d, top, skip === "sink" ? "hob" : "sink");
+  if (other) blocks.push([other.left - JOIN_GAP, other.left + other.w + JOIN_GAP]);
+  return { min: endGap(top.metLeft), max: top.length - endGap(top.metRight), blocks };
 }
 
 /** The nearest left edge that works, or null when it cannot fit. */
@@ -78,140 +85,194 @@ export function nearestLeft(room: Room, w: number, want: number): number | null 
   return tries.filter(ok).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0] ?? null;
 }
 
-export const usualFront = (d: Design, target: "sink" | "hob") =>
-  target === "hob" ? HOB.front : d.sink ? SINK_FIT[d.sink.fit].front : 85;
-
-/** Our usual place for a new cut-out: the first worktop with room, in the middle of it. */
-export function place(d: Design, target: "sink" | "hob", size: { w: number; d: number; front: number }): Cutout | null {
-  const ids = topIds(d);
-  const order: TopId[] = target === "sink" ? ["A", "B", "C", "I"] : ["B", "A", "C", "I"];
-  for (const id of order.filter((x) => ids.includes(x))) {
-    const top = topOf(d, id)!;
-    const room = roomFor(d, top, target);
-    const left = nearestLeft(room, size.w, (room.min + room.max - size.w) / 2);
-    if (left !== null && size.front + size.d + BACK_MIN <= top.depth) return { top: id, w: size.w, d: size.d, left, front: size.front };
-  }
-  return null;
+/** Our usual place for a new cut-out on this worktop, or null when it does not fit. */
+export function place(d: Design, id: TopId, what: "sink" | "hob", size: { w: number; d: number; front: number }): Box | null {
+  const top = topOf(d, id);
+  if (!top) return null;
+  const room = roomFor(d, top, what);
+  const left = nearestLeft(room, size.w, (room.min + room.max - size.w) / 2);
+  const back = size.front ? Math.max(EDGE_GAP, top.depth - size.front - size.d) : top.depth - size.d;
+  if (left === null || back < EDGE_GAP || (size.front && top.depth - back - size.d < EDGE_GAP)) return null;
+  return { left, back, w: size.w, d: size.d };
 }
 
-export const tapPoint = (top: Top, s: Cutout) => ({
-  u: s.left + s.w / 2,
-  v: s.front + s.d + (top.depth - s.front - s.d) / 2,
-});
+/** Where the sink's tap goes: halfway between the sink and the back when it is centred. */
+export const tapPoint = (sink: Box, tap: SinkTap) => (tap.center || tap.later ? { left: sink.left + sink.w / 2, back: sink.back / 2 } : { left: tap.left, back: tap.back });
 
-function cutoutIssues(d: Design, target: "sink" | "hob"): Issue[] {
-  const c = d[target];
-  if (!c) return [];
-  const top = topOf(d, c.top);
-  const name = target;
-  const base = { step: "features" as const, top: c.top, target };
-  if (!top)
-    return [{ ...base, title: `Your ${name} is on a worktop you removed`, detail: "Choose another worktop for it." }];
-  if (c.w < CUTOUT_MIN || c.d < CUTOUT_MIN)
-    return [
-      { ...base, field: c.w < CUTOUT_MIN ? "w" : "d", title: "That cut-out is too small", detail: `The smallest we make is ${CUTOUT_MIN} × ${CUTOUT_MIN} mm.` },
-    ];
-  const move = (patch: Partial<Cutout>): Design => ({ ...d, [target]: { ...c, ...patch } });
+function cutoutIssues(d: Design, top: Top, what: "sink" | "hob"): Issue[] {
+  const f = d.features[top.id];
+  const c = boxOf(d, top, what);
+  if (!c || f[what]!.later) return [];
+  const Name = what === "sink" ? "Sink cutout" : "Hob cutout";
+  const base = { step: "features" as const, top: top.id, target: what as FeatureId };
+  const move = (patch: Partial<Box>): Design => withFeature(d, top.id, what, { ...f[what]!, ...patch } as never);
+  if (c.w < CUTOUT_MIN || c.d < CUTOUT_MIN) {
+    const field = c.w < CUTOUT_MIN ? "w" : "d";
+    return [{ ...base, field, title: `${Name}: ${field === "w" ? "length" : "width"} must be at least ${CUTOUT_MIN}mm` }];
+  }
   const out: Issue[] = [];
-  const belfast = target === "sink" && d.sink!.fit === "belfast";
-  const usual = usualFront(d, target);
-  const back = top.depth - c.front - c.d;
-  const roomBehind = (front: number) => top.depth - front - c.d;
-
-  if (!belfast && c.front < FRONT_MIN) {
-    const to = roomBehind(usual) >= BACK_MIN ? usual : FRONT_MIN;
-    out.push({
-      ...base,
-      field: "front",
-      title: `The ${name} is too close to the front edge`,
-      detail: `Leave at least ${FRONT_MIN} mm of wood in front of it.`,
-      fix:
-        roomBehind(to) >= BACK_MIN
-          ? { label: `Move it to ${to} mm${to === usual ? ", our usual distance" : ""}`, design: move({ front: to }) }
-          : undefined,
-    });
-  } else if (back < BACK_MIN) {
-    const to = belfast ? 0 : Math.min(usual, top.depth - c.d - BACK_MIN);
-    const fits = belfast ? false : to >= FRONT_MIN;
-    out.push({
-      ...base,
-      field: fits ? "front" : "d",
-      title: fits ? `The ${name} is too close to the back` : `The ${name} is too deep for this worktop`,
-      detail: `Leave at least ${BACK_MIN} mm of wood behind it.`,
-      fix: fits ? { label: `Move it to ${mm(to)} mm from the front`, design: move({ front: to }) } : undefined,
-    });
-  }
-
-  const room = roomFor(d, top, target);
-  const right = c.left + c.w;
-  const to = nearestLeft(room, c.w, c.left);
-  if (to !== c.left) {
-    const other = target === "sink" ? "hob" : "sink";
-    const o = d[other];
-    const nearOther = o && o.top === c.top && c.left < o.left + o.w + JOIN_GAP && right > o.left - JOIN_GAP;
-    const nearCorner =
-      (c.left < room.min && (top.metLeft || top.leftEnd === "stops")) ||
-      (right > room.max && (top.metRight || top.rightEnd === "stops"));
-    const nearEnd = c.left < room.min || right > room.max;
-    out.push({
-      ...base,
-      field: to === null ? "w" : "left",
-      title:
-        to === null
-          ? `The ${name} does not fit on ${TOP_NAME[c.top]}`
-          : nearOther
-            ? `The ${name} is too close to the ${other}`
-            : nearCorner
-              ? `The ${name} is too close to the corner joint`
-              : nearEnd
-                ? `The ${name} is too close to the end`
-                : `The ${name} is too close to the joint`,
-      detail:
-        to === null ? "Try another worktop, or a smaller size." : `Leave at least ${JOIN_GAP} mm of wood ${nearCorner || !nearEnd ? "between them" : "at the end"}.`,
-      fix: to === null ? undefined : { label: `Move it to ${mm(to)} mm from the left`, design: move({ left: to }) },
-    });
-  }
-  if (target === "sink" && d.sink!.tap && back >= BACK_MIN && back < TAP_SPACE)
+  const belfast = what === "sink" && f.sink!.fit === "belfast";
+  const usualFront = what === "hob" ? HOB_SIZE.front : USUAL_FRONT[f.sink!.fit!];
+  const front = top.depth - c.back - c.d;
+  const most = top.depth - c.d - EDGE_GAP;
+  const usual = Math.max(EDGE_GAP, Math.min(most, top.depth - usualFront - c.d));
+  if (belfast ? c.back < EDGE_GAP : most < EDGE_GAP)
+    out.push({ ...base, field: "d", title: `${Name}: reduce its width to keep ${EDGE_GAP}mm clearance from the ${belfast ? "top edge" : "top and bottom edges"}` });
+  else if (!belfast && c.back < EDGE_GAP)
+    out.push({ ...base, field: "back", title: `${Name}: must sit at least ${EDGE_GAP}mm from the top edge`, fix: { label: `Move it to ${mm(usual)}mm from the back`, design: move({ back: usual }) } });
+  else if (!belfast && front < EDGE_GAP)
     out.push({
       ...base,
       field: "back",
-      title: "There is no room for a tap behind the sink",
-      detail: `A tap hole needs ${TAP_SPACE} mm behind the sink. You have ${mm(back)} mm.`,
-      fix: { label: "Take the tap hole off", design: { ...d, sink: { ...d.sink!, tap: false } } },
+      title: `${Name}: move it up or reduce its width to keep ${EDGE_GAP}mm clearance from the bottom edge`,
+      fix: { label: `Move it to ${mm(usual)}mm from the back`, design: move({ back: usual }) },
     });
+
+  const room = roomFor(d, top, what);
+  const right = c.left + c.w;
+  const to = nearestLeft(room, c.w, c.left);
+  if (to !== c.left) {
+    const other = what === "sink" ? "hob" : "sink";
+    const o = boxOf(d, top, other);
+    const gap = (met: number, side: string) => (met ? `${JOIN_GAP}mm from the corner joint` : `${END_GAP}mm from the ${side} edge`);
+    const title =
+      o && c.left < o.left + o.w && right > o.left
+        ? `${Name} overlaps ${other} cutout, move them further apart`
+        : o && c.left < o.left + o.w + JOIN_GAP && right > o.left - JOIN_GAP
+          ? `${Name}: must sit at least ${JOIN_GAP}mm from the ${other} cutout`
+          : c.left < room.min
+            ? `${Name}: must sit at least ${gap(top.metLeft, "left")}`
+            : right > room.max
+              ? top.metRight
+                ? `${Name}: must sit at least ${gap(top.metRight, "right")}`
+                : `${Name}: move it left or reduce its length to keep ${END_GAP}mm clearance from the right edge`
+              : `${Name}: must sit at least ${JOIN_GAP}mm from the joint`;
+    out.push({
+      ...base,
+      field: to === null ? "w" : "left",
+      title,
+      detail: to === null ? `It does not fit on ${TOP_NAME[top.id]}. Try another worktop, or a smaller size.` : undefined,
+      fix: to === null ? undefined : { label: `Move it to ${mm(to)}mm from the left`, design: move({ left: to }) },
+    });
+  }
+
+  if (what === "sink") {
+    const s = f.sink!;
+    if (s.own && s.fit !== "over" && s.radius < SINK_RADIUS_MIN) out.push({ ...base, field: "radius", title: `Sink cutout: corner radius must be at least ${SINK_RADIUS_MIN}mm` });
+    const groove = (side: "left" | "right", long: number | null) => {
+      if (!long || (side === "left" ? c.left - long : top.length - right - long) >= END_GAP) return;
+      out.push({ ...base, field: "groove", title: `Sink drainage groove (${side}): reposition the sink or shorten the groove to keep ${END_GAP}mm clearance from the ${side} edge` });
+    };
+    groove("left", s.grooveLeft);
+    groove("right", s.grooveRight);
+    if (s.tap && !s.tap.later) {
+      const p = tapPoint(c, s.tap);
+      const r = s.tap.dia / 2;
+      if (s.tap.dia < HOLE_MIN || s.tap.dia > HOLE_MAX) out.push({ ...base, field: "tap-dia", title: `Sink tap hole: diameter must be between ${HOLE_MIN}mm and ${HOLE_MAX}mm` });
+      else if (p.left < HOLE_EDGE || p.left > top.length - HOLE_EDGE || p.back < Math.max(HOLE_EDGE, r) || p.back > top.depth - Math.max(HOLE_EDGE, r))
+        out.push({ ...base, field: "tap-back", title: `Sink tap hole: must sit at least ${HOLE_EDGE}mm from the edge` });
+      else if (p.left + r > c.left && p.left - r < right && p.back + r > c.back && p.back - r < c.back + c.d)
+        out.push({ ...base, field: "tap-back", title: "Sink tap hole overlaps sink cutout, move them further apart" });
+    }
+  }
   return out;
 }
 
-export function holeIssue(d: Design, h: Hole): Issue | null {
-  const top = topOf(d, h.top);
-  const base = { step: "features" as const, top: h.top, target: `hole-${h.id}` as Target };
-  const name = `${h.use === "tap" ? "tap" : "cable"} hole`;
-  if (!top) return { ...base, title: `Your ${name} is on a worktop you removed`, detail: "Choose another worktop for it." };
+const boxHitsHole = (b: Box, h: { left: number; back: number }, r: number) =>
+  Math.hypot(Math.max(b.left - h.left, 0, h.left - b.left - b.w), Math.max(b.back - h.back, 0, h.back - b.back - b.d)) < r;
+
+function holeIssue(d: Design, top: Top, h: Hole, n: number): Issue | null {
+  if (h.later) return null;
+  const base = { step: "features" as const, top: top.id, target: "holes" as FeatureId, item: h.id };
   const r = h.dia / 2;
-  const v = top.depth - h.back;
-  const clampU = Math.round(Math.min(top.length - r - HOLE_EDGE, Math.max(r + HOLE_EDGE, h.left)));
-  const clampB = Math.round(Math.min(top.depth - r - HOLE_EDGE, Math.max(r + HOLE_EDGE, h.back)));
-  const move = (p: Partial<Hole>): Design => ({ ...d, holes: d.holes.map((x) => (x.id === h.id ? { ...x, ...p } : x)) });
-  if (clampU !== h.left || clampB !== h.back)
-    return {
-      ...base,
-      field: clampU !== h.left ? "left" : "back",
-      title: `The ${name} is too close to the edge`,
-      detail: `Leave at least ${HOLE_EDGE} mm of wood around it.`,
-      fix: { label: "Move it in", design: move({ left: clampU, back: clampB }) },
-    };
-  for (const name2 of ["sink", "hob"] as const) {
-    const c = d[name2];
-    if (!c || c.top !== h.top) continue;
-    const du = Math.max(c.left - h.left, 0, h.left - c.left - c.w);
-    const dv = Math.max(c.front - v, 0, v - c.front - c.d);
-    if (Math.hypot(du, dv) < r + HOLE_TO_CUTOUT)
-      return { ...base, field: "left", title: `The ${name} is too close to the ${name2}`, detail: `Leave at least ${HOLE_TO_CUTOUT} mm of wood between them.` };
+  if (h.dia < HOLE_MIN || h.dia > HOLE_MAX) return { ...base, field: "dia", title: `Hole ${n}: diameter must be between ${HOLE_MIN}mm and ${HOLE_MAX}mm` };
+  const badLeft = h.left < HOLE_EDGE || h.left > top.length - HOLE_EDGE;
+  if (badLeft || h.back < HOLE_EDGE || h.back > top.depth - HOLE_EDGE) return { ...base, field: badLeft ? "left" : "back", title: `Hole ${n}: must sit at least ${HOLE_EDGE}mm from the edge` };
+  if (h.left < r || h.left > top.length - r) return { ...base, field: "left", title: `Hole ${n}: move it or reduce the diameter so it stays within the piece's length` };
+  if (h.back < r || h.back > top.depth - r) return { ...base, field: "back", title: `Hole ${n}: move it or reduce the diameter so it stays within the piece's width` };
+  for (const what of ["sink", "hob"] as const) {
+    const b = boxOf(d, top, what);
+    if (b && boxHitsHole(b, h, r)) return { ...base, field: "left", title: `Hole ${n} overlaps ${what} cutout, move them further apart` };
   }
   const j = jointAt(planTop(top.length, top.depth, d.thickness));
-  if (j !== null && Math.abs(h.left - j) < r + JOIN_GAP)
-    return { ...base, field: "left", title: `The ${name} is too close to the joint`, detail: `Leave at least ${JOIN_GAP} mm of wood between them.` };
+  if (j !== null && Math.abs(h.left - j) < r + JOIN_GAP) return { ...base, field: "left", title: `Hole ${n}: must sit at least ${JOIN_GAP}mm from the joint` };
   return null;
+}
+
+function shapeIssues(d: Design, top: Top): Issue[] {
+  const f = d.features[top.id];
+  const out: Issue[] = [];
+  const base = { step: "features" as const, top: top.id };
+  const half = Math.floor(top.depth / 2);
+  if (f.ellipse?.ends.length) {
+    for (const end of f.ellipse.ends)
+      if (f.radius?.corners.some((c) => c.endsWith(end)))
+        out.push({ ...base, target: "ellipse", title: `Ellipse end and radius corner can't both be applied to the ${end} end` });
+    if (!f.ellipse.later && (f.ellipse.depth < ELLIPSE_MIN || f.ellipse.depth > half))
+      out.push({ ...base, target: "ellipse", field: "depth", title: `Ellipse end: depth must be between ${ELLIPSE_MIN}mm and ${half}mm (half the width)` });
+  }
+  if (f.radius && !f.radius.later)
+    for (const c of f.radius.corners) {
+      const r = f.radius.r[c];
+      if (r !== undefined && (r < RADIUS_MIN || r > half)) {
+        out.push({ ...base, target: "radius", field: "radius", title: `Radius corner: radius must be between ${RADIUS_MIN}mm and ${half}mm (half the width)` });
+        break;
+      }
+    }
+  f.irregular?.items.forEach((c, i) => {
+    if (c.later) return;
+    const it = { ...base, target: "irregular" as FeatureId, item: c.id };
+    const n = i + 1;
+    if (c.shape === "circle" ? c.r < IRREGULAR_MIN : c.w < IRREGULAR_MIN || c.d < IRREGULAR_MIN) {
+      out.push({ ...it, field: c.shape === "circle" ? "radius" : c.w < IRREGULAR_MIN ? "w" : "d", title: `Cut-out ${n}: ${c.shape === "circle" ? "radius" : "length and width"} must be at least ${IRREGULAR_MIN}mm` });
+      return;
+    }
+    const b: Box = c.shape === "circle" ? { left: c.left - c.r, back: c.back - c.r, w: c.r * 2, d: c.r * 2 } : c;
+    const wide = c.shape === "circle" ? c.left > top.length : c.left + c.w > top.length;
+    const deep = c.shape === "circle" ? c.back > top.depth : c.back + c.d > top.depth;
+    if (wide || deep) out.push({ ...it, field: wide ? "left" : "back", title: `Cut-out ${n}: move it or reduce its size so it stays within the piece's ${wide ? "length" : "width"}` });
+    for (const what of ["sink", "hob"] as const) {
+      const o = boxOf(d, top, what);
+      if (o && b.left < o.left + o.w && b.left + b.w > o.left && b.back < o.back + o.d && b.back + b.d > o.back)
+        out.push({ ...it, field: "left", title: `${what === "sink" ? "Sink" : "Hob"} cutout overlaps irregular cut ${n}, move them further apart` });
+    }
+  });
+  f.angled?.items.forEach((a, i) => {
+    if (a.later || !a.edge) return;
+    const most = (a.edge === "left" || a.edge === "right" ? top.length : top.depth) - 1;
+    if (a.depth > most) out.push({ ...base, target: "angled", item: a.id, field: "depth", title: `Angle cut ${i + 1}: depth must be between 1mm and ${mm(most)}mm` });
+  });
+  return out;
+}
+
+/** True when every choice this feature needs has been made. Live turns its button on then. */
+export function ready(f: Features, id: FeatureId): boolean {
+  switch (id) {
+    case "cut":
+      return true;
+    case "edge":
+      return !!f.edge?.profile && f.edge.sides.length > 0;
+    case "oil":
+      return !!f.oil?.coats;
+    case "bar":
+      return !!f.bar?.brackets;
+    case "ellipse":
+      return !!f.ellipse?.ends.length;
+    case "radius":
+      return !!f.radius?.corners.length && (f.radius.later || f.radius.corners.every((c) => f.radius!.r[c] !== undefined));
+    case "hob":
+      return !!f.hob;
+    case "sink":
+      return !!f.sink?.fit && (f.sink.own || !!f.sink.model);
+    case "holes":
+      return !!f.holes?.items.length;
+    case "joints":
+      return !!f.joints?.type && f.joints.spots.length > 0;
+    case "irregular":
+      return !!f.irregular?.items.length;
+    case "angled":
+      return !!f.angled?.items.length && f.angled.items.every((a) => a.later || (!!a.edge && !!a.corner && a.depth >= 1));
+  }
 }
 
 function sizeIssues(d: Design): Issue[] {
@@ -226,11 +287,11 @@ function sizeIssues(d: Design): Issue[] {
       continue;
     }
     if (size.length - off < 300) {
-      out.push({ ...base, field: "length", title: "That is too short", detail: `The shortest worktop we cut is 300 mm, so type at least ${mm(300 + off)} mm.` });
+      out.push({ ...base, field: "length", title: "That is too short", detail: `The shortest worktop we cut is 300mm, so type at least ${mm(300 + off)}mm.` });
       continue;
     }
     if (size.depth < 200) {
-      out.push({ ...base, field: "depth", title: "That is too narrow", detail: "Type at least 200 mm." });
+      out.push({ ...base, field: "depth", title: "That is too narrow", detail: "Type at least 200mm." });
       continue;
     }
     const plan = planTop(t.length, t.depth, d.thickness);
@@ -239,9 +300,9 @@ function sizeIssues(d: Design): Issue[] {
         ...base,
         field: "depth",
         noBoard: true,
-        title: `No ${d.thickness} mm board is this deep`,
-        detail: `The deepest ${d.thickness} mm board in stock is ${mm(plan.deepest)} mm. ${d.thickness === 40 ? "" : "Go thicker, or make it narrower."}`.trim(),
-        fix: { label: `Make it ${mm(plan.deepest)} mm`, design: set({ depth: plan.deepest }) },
+        title: `No ${d.thickness}mm board is this wide`,
+        detail: `The widest ${d.thickness}mm board in stock is ${mm(plan.deepest)}mm. ${d.thickness === 40 ? "" : "Go thicker, or make it narrower."}`.trim(),
+        fix: { label: `Make it ${mm(plan.deepest)}mm`, design: set({ depth: plan.deepest }) },
       });
     else if (!plan.ok)
       out.push({
@@ -249,8 +310,8 @@ function sizeIssues(d: Design): Issue[] {
         field: "length",
         noBoard: true,
         title: "This is too long, even in two pieces",
-        detail: `The longest board in stock at this depth is ${mm(plan.longest)} mm.`,
-        fix: { label: `Shorten it to ${mm(plan.longest)} mm`, design: set({ length: plan.longest + off }) },
+        detail: `The longest board in stock at this width is ${mm(plan.longest)}mm.`,
+        fix: { label: `Shorten it to ${mm(plan.longest)}mm`, design: set({ length: plan.longest + off }) },
       });
   }
   return out;
@@ -270,9 +331,9 @@ function clashes(d: Design): Issue[] {
           title: d.shape === "u" ? "There is no room to stand in this U" : "Worktop A is too short for a corner",
           detail:
             d.shape === "u"
-              ? `Leave at least ${WALKWAY} mm between Worktops B and C, so this wall must be ${mm(need)} mm or more.`
-              : `It has to carry on past Worktop B, so this wall must be ${mm(need)} mm or more.`,
-          fix: { label: `Make it ${mm(need)} mm`, design: { ...d, sizes: { ...d.sizes, A: { ...A, length: need } } } },
+              ? `Leave at least ${WALKWAY}mm between Worktops B and C, so this wall must be ${mm(need)}mm or more.`
+              : `It has to carry on past Worktop B, so this wall must be ${mm(need)}mm or more.`,
+          fix: { label: `Make it ${mm(need)}mm`, design: { ...d, sizes: { ...d.sizes, A: { ...A, length: need } } } },
         },
       ];
   }
@@ -300,8 +361,17 @@ export function needsJoin(d: Design): { top: TopId; plan: Extract<TopPlan, { ok:
     return [{ top: t.id, plan, over: t.length - longest, longest }];
   });
 }
+
 export function issues(d: Design): Issue[] {
-  const holes = d.holes.map((h) => holeIssue(d, h)).filter((x): x is Issue => !!x);
   const sizes = sizeIssues(d);
-  return [...sizes, ...(sizes.length ? [] : clashes(d)), ...cutoutIssues(d, "sink"), ...cutoutIssues(d, "hob"), ...holes];
+  return [
+    ...sizes,
+    ...(sizes.length ? [] : clashes(d)),
+    ...layout(d).tops.flatMap((t) => [
+      ...cutoutIssues(d, t, "hob"),
+      ...cutoutIssues(d, t, "sink"),
+      ...(d.features[t.id].holes?.items ?? []).map((h, i) => holeIssue(d, t, h, i + 1)).filter((x): x is Issue => !!x),
+      ...shapeIssues(d, t),
+    ]),
+  ];
 }

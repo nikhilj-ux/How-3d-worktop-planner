@@ -14,6 +14,12 @@ What has been agreed so far. If one changes, edit it here and say why.
 - **Everything works on a phone.** 3D on top, options below. Anything you can drag, you can also type.
 - **UK wording throughout:** worktop, hob, tap, millimetres, inc. VAT.
 
+## Match the live builder
+
+Agreed on 29 December 2026: field names, options, wording, limits and prices are **the same as the live
+builder**. [Features on the live builder](live-builder-features.md) is the record of them, and lists
+the few places the prototype differs. Features belong to one worktop at a time, as they do on live.
+
 ## Sizes
 
 - Customers type wall measurements **or** pick a stock size.
@@ -23,7 +29,7 @@ What has been agreed so far. If one changes, edit it here and say why.
 ## Sinks, taps and hobs
 
 - Sinks House of Worktops sells get accurate models. "I have my own" resizes a general model.
-- Taps and hobs are general models.
+- Taps and hobs are general models. Customers can set the length and width of the hob cut.
 
 ## Ordering
 

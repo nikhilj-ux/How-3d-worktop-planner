@@ -1,9 +1,8 @@
 import type { Thickness } from "./catalogue";
+import { CORNERS, EDGE, FIT_SERIES, modelOf, SERIES, SIDES, SPOTS } from "./features";
 
 export type Shape = "straight" | "l-left" | "l-right" | "u" | "galley";
 export type TopId = "A" | "B" | "C" | "I";
-export type SinkFit = "under" | "over" | "belfast";
-export type EdgeProfile = "square" | "pencil" | "round";
 
 export interface Size {
   /** Wall length for worktops on a wall, finished length for the island. */
@@ -11,30 +10,88 @@ export interface Size {
   depth: number;
 }
 
-export interface Cutout {
-  top: TopId;
+// ---------- features, one set for each worktop, as on the live builder ----------
+export type FeatureId = "cut" | "edge" | "oil" | "bar" | "ellipse" | "radius" | "hob" | "sink" | "holes" | "joints" | "irregular" | "angled";
+export type Side = "back" | "face" | "left" | "right";
+export type Corner = "back-left" | "back-right" | "face-left" | "face-right";
+export type Spot = "top-left" | "top-center" | "top-right" | "middle-left" | "middle-right" | "bottom-left" | "bottom-center" | "bottom-right";
+export type EdgeId = "pencil-top" | "round-top" | "chamfer-6" | "chamfer-12" | "pencil-both" | "round-both";
+export type SinkFit = "under" | "over" | "belfast";
+export type JointType = "standard" | "cookie" | "combo";
+
+interface Noted {
+  note: string;
+}
+/** A rectangle, measured from the left end and the back edge. */
+export interface Box {
+  left: number;
+  back: number;
   w: number;
   d: number;
-  /** From the left end of the worktop, standing in front of it. */
+}
+export interface Hob extends Box, Noted {
+  /** "I'll confirm my measurements later." */
+  later: boolean;
+}
+export interface SinkTap {
+  center: boolean;
+  later: boolean;
   left: number;
-  front: number;
+  back: number;
+  dia: number;
 }
-
-export interface Sink extends Cutout {
-  fit: SinkFit;
+export interface Sink extends Box, Noted {
+  later: boolean;
   own: boolean;
+  fit: SinkFit | null;
+  series: string | null;
+  model: string | null;
   radius: number;
-  tap: boolean;
+  tap: SinkTap | null;
+  grooveRight: 350 | 400 | null;
+  grooveLeft: 350 | 400 | null;
 }
-
 export interface Hole {
   id: number;
-  top: TopId;
-  use: "tap" | "cable";
-  dia: number;
   /** To the middle of the hole. */
   left: number;
   back: number;
+  dia: number;
+  later: boolean;
+}
+export interface Irregular extends Box {
+  id: number;
+  shape: "rectangle" | "circle";
+  /** For a circle, left and back are to its middle. */
+  r: number;
+  later: boolean;
+}
+export interface Angle {
+  id: number;
+  edge: Side | null;
+  /** The corner that stays where it is. */
+  corner: Corner | null;
+  depth: number;
+  later: boolean;
+}
+export interface OffcutPiece {
+  id: number;
+  length: number;
+  width: number;
+}
+export interface Features {
+  cut: ({ keep: boolean; custom: OffcutPiece[] | null } & Noted) | null;
+  edge: ({ profile: EdgeId | null; sides: Side[] } & Noted) | null;
+  oil: ({ coats: 3 | 5 | null } & Noted) | null;
+  bar: ({ brackets: 1 | 2 | 3 | null } & Noted) | null;
+  ellipse: ({ ends: ("left" | "right")[]; depth: number; later: boolean } & Noted) | null;
+  radius: ({ corners: Corner[]; same: boolean; r: Partial<Record<Corner, number>>; later: boolean } & Noted) | null;
+  hob: Hob | null;
+  sink: Sink | null;
+  holes: ({ items: Hole[] } & Noted) | null;
+  joints: ({ type: JointType | null; spots: Spot[] } & Noted) | null;
+  irregular: ({ items: Irregular[] } & Noted) | null;
+  angled: ({ items: Angle[] } & Noted) | null;
 }
 
 export interface Design {
@@ -48,15 +105,9 @@ export interface Design {
   islandAt: { x: number; z: number } | null;
   /** Worktops the customer agreed to have in two pieces. */
   joinOk: TopId[];
-  sink: Sink | null;
-  hob: Cutout | null;
-  holes: Hole[];
-  cornerJoint: boolean;
+  features: Record<TopId, Features>;
+  /** Not on the live builder. */
   upstands: boolean;
-  edge: EdgeProfile;
-  oil: boolean;
-  rounded: { tops: TopId[]; radius: number };
-  offcutPieces: boolean;
 }
 
 export const TOP_NAME: Record<TopId, string> = { A: "Worktop A", B: "Worktop B", C: "Worktop C", I: "Island" };
@@ -71,6 +122,22 @@ export function defaultSizes(shape: Shape): Record<TopId, Size> {
   };
 }
 
+export const noFeatures = (): Features => ({
+  cut: null,
+  edge: null,
+  oil: null,
+  bar: null,
+  ellipse: null,
+  radius: null,
+  hob: null,
+  sink: null,
+  holes: null,
+  joints: null,
+  irregular: null,
+  angled: null,
+});
+export const plain = (): Design["features"] => ({ A: noFeatures(), B: noFeatures(), C: noFeatures(), I: noFeatures() });
+
 export const newDesign = (): Design => ({
   shape: "l-left",
   island: true,
@@ -79,23 +146,19 @@ export const newDesign = (): Design => ({
   sized: false,
   islandAt: null,
   joinOk: [],
-  sink: null,
-  hob: null,
-  holes: [],
-  cornerJoint: false,
+  features: plain(),
   upstands: false,
-  edge: "square",
-  oil: false,
-  rounded: { tops: [], radius: 80 },
-  offcutPieces: false,
 });
 
-export const SINK_FIT: Record<SinkFit, { label: string; front: number; w: number; d: number; radius: number }> = {
-  under: { label: "Undermount", front: 85, w: 500, d: 400, radius: 20 },
-  over: { label: "Overmount", front: 60, w: 500, d: 400, radius: 20 },
-  belfast: { label: "Belfast", front: 0, w: 540, d: 440, radius: 15 },
-};
-export const HOB = { front: 60, w: 560, d: 490 };
+export const withFeature = <K extends FeatureId>(d: Design, top: TopId, id: K, value: Features[K]): Design => ({
+  ...d,
+  features: { ...d.features, [top]: { ...d.features[top], [id]: value } },
+});
+
+/** Our usual distance from the front edge. The customer sees it as a distance from the back. */
+export const USUAL_FRONT: Record<SinkFit, number> = { under: 85, over: 60, belfast: 0 };
+export const HOB_SIZE = { w: 560, d: 490, front: 60 };
+export const OWN_SINK = { w: 500, d: 400, radius: 15 };
 
 // ---------- reading a design from a link or from storage: never trust it ----------
 const SHAPES: Shape[] = ["straight", "l-left", "l-right", "u", "galley"];
@@ -105,24 +168,85 @@ const obj = (v: unknown): Raw => (v && typeof v === "object" && !Array.isArray(v
 const num = (v: unknown, lo: number, hi: number, or: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : or;
 const one = <T,>(v: unknown, all: readonly T[], or: T): T => (all.includes(v as T) ? (v as T) : or);
-const tops = (v: unknown): TopId[] => (Array.isArray(v) ? TOPS.filter((t) => v.includes(t)) : []);
+const some = <T,>(v: unknown, all: readonly T[]): T[] => (Array.isArray(v) ? all.filter((t) => v.includes(t)) : []);
+const text = (v: unknown) => (typeof v === "string" ? v.slice(0, 500) : "");
+const list = (v: unknown) => (Array.isArray(v) ? v.slice(0, 12).map(obj) : []);
+const size = (v: unknown, or = 0) => num(v, 0, 9999, or);
+const box = (o: Raw): Box => ({ left: size(o.left), back: size(o.back), w: size(o.w), d: size(o.d) });
 
-function readCutout(v: unknown, or: { w: number; d: number; front: number }): Cutout | null {
-  if (!v || typeof v !== "object") return null;
-  const o = obj(v);
-  return {
-    top: one(o.top, TOPS, "A"),
-    w: num(o.w, 1, 9999, or.w),
-    d: num(o.d, 1, 9999, or.d),
-    left: num(o.left, 0, 9000, 0),
-    front: num(o.front, 0, 1200, or.front),
-  };
+function readFeatures(raw: unknown): Features {
+  const o = obj(raw);
+  const f = noFeatures();
+  const get = (k: FeatureId) => (o[k] && typeof o[k] === "object" ? { ...obj(o[k]), note: text(obj(o[k]).note) } : null);
+  const later = (x: Raw) => x.later === true;
+  const cut = get("cut") as Raw | null;
+  if (cut)
+    f.cut = {
+      note: text(cut.note),
+      keep: cut.keep === true,
+      custom: Array.isArray(cut.custom) ? list(cut.custom).map((x, i) => ({ id: i + 1, length: size(x.length), width: size(x.width) })) : null,
+    };
+  const edge = get("edge") as Raw | null;
+  if (edge) f.edge = { note: text(edge.note), profile: one(edge.profile, Object.keys(EDGE) as EdgeId[], "pencil-top"), sides: some(edge.sides, SIDES) };
+  const oil = get("oil") as Raw | null;
+  if (oil) f.oil = { note: text(oil.note), coats: one(oil.coats, [3, 5] as const, 3) };
+  const bar = get("bar") as Raw | null;
+  if (bar) f.bar = { note: text(bar.note), brackets: one(bar.brackets, [1, 2, 3] as const, 2) };
+  const ell = get("ellipse") as Raw | null;
+  if (ell) f.ellipse = { note: text(ell.note), ends: some(ell.ends, ["left", "right"] as const), depth: size(ell.depth, 100), later: later(ell) };
+  const rad = get("radius") as Raw | null;
+  if (rad) {
+    const r: Partial<Record<Corner, number>> = {};
+    for (const c of CORNERS) if (typeof obj(rad.r)[c] === "number") r[c] = size(obj(rad.r)[c]);
+    f.radius = { note: text(rad.note), corners: some(rad.corners, CORNERS), same: rad.same !== false, r, later: later(rad) };
+  }
+  const hob = get("hob") as Raw | null;
+  if (hob) f.hob = { ...box(hob), later: later(hob), note: text(hob.note) };
+  const sink = get("sink") as Raw | null;
+  if (sink) {
+    const own = sink.own === true;
+    const fit = one(sink.fit, ["under", "over", "belfast"] as const, "under");
+    const series = own ? null : one(sink.series, FIT_SERIES[fit], FIT_SERIES[fit][0]);
+    const model = own ? null : (modelOf(series, String(sink.model)) ?? SERIES[series!].models[0]);
+    const tap = sink.tap ? obj(sink.tap) : null;
+    const groove = (v: unknown) => (v ? one(v, [350, 400] as const, 400) : null);
+    f.sink = {
+      ...box(sink),
+      ...(model ? { w: model.w, d: model.d } : {}),
+      later: later(sink),
+      note: text(sink.note),
+      own,
+      fit,
+      series,
+      model: model?.id ?? null,
+      radius: num(sink.radius, 0, 500, 15),
+      tap: tap && { center: tap.center === true, later: later(tap), left: size(tap.left), back: size(tap.back), dia: size(tap.dia, 35) },
+      grooveRight: groove(sink.grooveRight),
+      grooveLeft: groove(sink.grooveLeft),
+    };
+  }
+  const holes = get("holes") as Raw | null;
+  if (holes) f.holes = { note: text(holes.note), items: list(holes.items).map((x, i) => ({ id: i + 1, left: size(x.left), back: size(x.back), dia: size(x.dia, 35), later: later(x) })) };
+  const joints = get("joints") as Raw | null;
+  if (joints) f.joints = { note: text(joints.note), type: one(joints.type, ["standard", "cookie", "combo"] as const, "standard"), spots: some(joints.spots, SPOTS) };
+  const irr = get("irregular") as Raw | null;
+  if (irr)
+    f.irregular = {
+      note: text(irr.note),
+      items: list(irr.items).map((x, i) => ({ id: i + 1, ...box(x), shape: one(x.shape, ["rectangle", "circle"] as const, "rectangle"), r: size(x.r, 50), later: later(x) })),
+    };
+  const ang = get("angled") as Raw | null;
+  if (ang)
+    f.angled = {
+      note: text(ang.note),
+      items: list(ang.items).map((x, i) => ({ id: i + 1, edge: one(x.edge, SIDES, "right"), corner: one(x.corner, CORNERS, "back-right"), depth: size(x.depth), later: later(x) })),
+    };
+  return f;
 }
 
 export function readDesign(raw: unknown): Design | null {
   const o = obj(raw);
   if (!SHAPES.includes(o.shape as Shape)) return null;
-  const base = newDesign();
   const shape = o.shape as Shape;
   const dflt = defaultSizes(shape);
   const sizes = { ...dflt };
@@ -131,44 +255,24 @@ export function readDesign(raw: unknown): Design | null {
     sizes[t] = { length: num(s.length, 1, 9999, dflt[t].length), depth: num(s.depth, 1, 9999, dflt[t].depth) };
   }
   const at = o.islandAt ? obj(o.islandAt) : null;
-  const sinkRaw = obj(o.sink);
-  const fit = one(sinkRaw.fit, ["under", "over", "belfast"] as const, "under");
-  const cut = readCutout(o.sink, SINK_FIT[fit]);
-  const holes = Array.isArray(o.holes) ? o.holes.slice(0, 8) : [];
-  const rounded = obj(o.rounded);
+  const f = obj(o.features);
   return {
-    ...base,
     shape,
     sizes,
     island: o.island === true && shape !== "galley",
     thickness: one(o.thickness, [20, 27, 40] as const, 40),
     sized: o.sized === true,
     islandAt: at ? { x: num(at.x, -9999, 9999, 0), z: num(at.z, -9999, 9999, 0) } : null,
-    joinOk: tops(o.joinOk),
-    sink: cut && {
-      ...cut,
-      fit,
-      own: sinkRaw.own === true,
-      radius: num(sinkRaw.radius, 1, 50, 20),
-      tap: sinkRaw.tap === true,
-    },
-    hob: readCutout(o.hob, HOB),
-    holes: holes.map((h, i) => {
-      const x = obj(h);
-      return {
-        id: i + 1,
-        top: one(x.top, TOPS, "A"),
-        use: one(x.use, ["tap", "cable"] as const, "tap"),
-        dia: num(x.dia, 10, 100, 35),
-        left: num(x.left, 0, 9000, 0),
-        back: num(x.back, 0, 1200, 60),
-      };
-    }),
-    cornerJoint: o.cornerJoint === true,
+    joinOk: some(o.joinOk, TOPS),
+    features: { A: readFeatures(f.A), B: readFeatures(f.B), C: readFeatures(f.C), I: readFeatures(f.I) },
     upstands: o.upstands === true,
-    edge: one(o.edge, ["square", "pencil", "round"] as const, "square"),
-    oil: o.oil === true,
-    rounded: { tops: tops(rounded.tops), radius: num(rounded.radius, 1, 300, 80) },
-    offcutPieces: o.offcutPieces === true,
   };
 }
+
+/** The same design without its empty features, so links stay short. */
+export const slim = (d: Design) => ({
+  ...d,
+  features: Object.fromEntries(
+    TOPS.map((t) => [t, Object.fromEntries(Object.entries(d.features[t]).filter(([, v]) => v !== null))]).filter(([, v]) => Object.keys(v as object).length),
+  ),
+});

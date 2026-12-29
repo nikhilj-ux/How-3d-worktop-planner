@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import { newDesign, readDesign, defaultSizes, type Design, type Shape, type TopId } from "@/lib/design";
+import { newDesign, readDesign, defaultSizes, slim, type Design, type FeatureId, type Shape, type TopId } from "@/lib/design";
 import { topIds } from "@/lib/layout";
-import type { Target } from "@/lib/rules";
+import { issues, ready } from "@/lib/rules";
 
 export type Step = "start" | "layout" | "material" | "measure" | "features" | "review";
 export const STEPS: { id: Exclude<Step, "start">; label: string }[] = [
@@ -12,7 +12,7 @@ export const STEPS: { id: Exclude<Step, "start">; label: string }[] = [
   { id: "review", label: "Review" },
 ];
 export type View = "3d" | "plan" | "close";
-export type Panel = Target | "joint" | "upstands" | "edge" | "oil" | "rounded" | "new-hole" | null;
+export type Panel = FeatureId | "upstands" | null;
 
 const KEY = "how-worktop-design";
 
@@ -27,6 +27,9 @@ interface State {
   view: View;
   showUnits: boolean;
   panel: Panel;
+  /** The design and its history as they were when the panel opened, so Cancel can go back. */
+  before: { design: Design; past: Design[] } | null;
+  /** The worktop being measured or given features. */
   top: TopId;
   /** Counts up to ask the camera to return to its starting place. */
   refit: number;
@@ -40,7 +43,10 @@ interface State {
   setShape: (s: Shape) => void;
   go: (s: Step) => void;
   look: (v: View) => void;
-  open: (p: Panel) => void;
+  /** Opens a feature on the picked worktop. `start` is the design with its first choices made. */
+  open: (p: Exclude<Panel, null>, start?: Design) => void;
+  /** Closes the panel, keeping the changes or putting things back. */
+  close: (keep: boolean) => void;
   pickTop: (t: TopId) => void;
   toggleUnits: () => void;
   zoomBy: (n: number) => void;
@@ -51,6 +57,21 @@ interface State {
 }
 
 const VIEW_FOR: Record<Step, View> = { start: "3d", layout: "3d", material: "3d", measure: "plan", features: "3d", review: "3d" };
+const VIEW_OF: Record<Exclude<Panel, null>, View> = {
+  cut: "plan",
+  edge: "close",
+  oil: "3d",
+  bar: "3d",
+  ellipse: "plan",
+  radius: "plan",
+  hob: "close",
+  sink: "close",
+  holes: "close",
+  joints: "3d",
+  irregular: "plan",
+  angled: "plan",
+  upstands: "3d",
+};
 const stepNo = (s: Step) => STEPS.findIndex((x) => x.id === s);
 
 export function readSaved(): Design | null {
@@ -64,7 +85,7 @@ export function readSaved(): Design | null {
 /** False when the browser will not let us save, for example in private browsing. */
 export function save(d: Design): boolean {
   try {
-    localStorage.setItem(KEY, JSON.stringify(d));
+    localStorage.setItem(KEY, JSON.stringify(slim(d)));
     return true;
   } catch {
     return false;
@@ -72,15 +93,8 @@ export function save(d: Design): boolean {
 }
 
 export const useStore = create<State>()((set, get) => {
-  /** Keep the picked worktop and the open panel valid for this design. */
-  const tidy = (d: Design): Partial<State> => {
-    const { top, panel } = get();
-    const gone =
-      (panel === "sink" && !d.sink) ||
-      (panel === "hob" && !d.hob) ||
-      (typeof panel === "string" && panel.startsWith("hole-") && !d.holes.some((h) => `hole-${h.id}` === panel));
-    return { top: topIds(d).includes(top) ? top : "A", ...(gone ? { panel: null } : {}) };
-  };
+  /** Keep the picked worktop valid for this design. */
+  const tidy = (d: Design): Partial<State> => ({ top: topIds(d).includes(get().top) ? get().top : "A" });
   return {
     design: newDesign(),
     past: [],
@@ -91,6 +105,7 @@ export const useStore = create<State>()((set, get) => {
     view: "3d",
     showUnits: true,
     panel: null,
+    before: null,
     top: "A",
     refit: 0,
     zoom: { by: 0, n: 0 },
@@ -110,7 +125,9 @@ export const useStore = create<State>()((set, get) => {
       set(held === design ? { held: null } : { held: null, past: [...past.slice(-60), held], future: [] });
     },
     undo: () => {
-      const { past, design, future } = get();
+      const { past, design, future, before } = get();
+      // Undoing past the moment a feature was opened means not wanting it.
+      if (before && past.length <= before.past.length) return get().close(false);
       const d = past[past.length - 1];
       if (d) set({ design: d, past: past.slice(0, -1), future: [design, ...future], ...tidy(d) });
     },
@@ -132,38 +149,64 @@ export const useStore = create<State>()((set, get) => {
               joinOk: [],
             },
       ),
-    go: (step) =>
-      set({ step, view: VIEW_FOR[step], panel: null, furthest: Math.max(get().furthest, stepNo(step)), refit: get().refit + 1 }),
+    go: (step) => {
+      // Moving on keeps a feature that is finished, and drops one that is not.
+      const { panel, design, top } = get();
+      get().close(panel === "upstands" || (!!panel && ready(design.features[top], panel) && !issues(design).some((i) => i.target === panel && i.top === top)));
+      set({ step, view: VIEW_FOR[step], furthest: Math.max(get().furthest, stepNo(step)), refit: get().refit + 1 });
+    },
     look: (view) => set({ view, refit: get().refit + 1 }),
-    open: (panel) => {
-      const placing = panel === "sink" || panel === "hob" || !!panel?.startsWith("hole-");
-      set({ panel, view: placing ? "close" : "3d", refit: get().refit + 1 });
+    open: (panel, start) => {
+      get().close(false);
+      const { design, past, refit } = get();
+      if (start) get().set(start);
+      set({ panel, before: { design, past }, view: VIEW_OF[panel], refit: refit + 1 });
+    },
+    close: (keep) => {
+      const { before, design, refit } = get();
+      if (!before) return;
+      const same = design === before.design;
+      set({
+        panel: null,
+        before: null,
+        held: null,
+        view: "3d",
+        refit: refit + 1,
+        ...(keep ? (same ? {} : { past: [...before.past, before.design], future: [] }) : { design: before.design, past: before.past, future: [], ...tidy(before.design) }),
+      });
     },
     pickTop: (top) => set({ top }),
     toggleUnits: () => set({ showUnits: !get().showUnits }),
     zoomBy: (by) => set({ zoom: { by, n: get().zoom.n + 1 } }),
     fit: () => set({ refit: get().refit + 1 }),
     startNew: () => {
-      set({ design: newDesign(), past: [], future: [], furthest: 0, top: "A" });
+      set({ design: newDesign(), past: [], future: [], furthest: 0, top: "A", panel: null, before: null });
       get().go("layout");
     },
     load: (d) => {
-      set({ design: d, past: [], future: [], furthest: 4, ...tidy(d) });
+      set({ design: d, past: [], future: [], furthest: 4, panel: null, before: null, ...tidy(d) });
       get().go("review");
     },
     checkSaved: () => set({ hasSaved: readSaved() !== null }),
   };
 });
 
+/** The design as it would be ordered: without a feature that is still being filled in. */
+export const settled = (s: Pick<State, "design" | "before">) => s.before?.design ?? s.design;
+
 /** The design as a link. It travels after the #, so it is never sent to a server. */
-export const toLink = (d: Design) =>
-  `${location.origin}${location.pathname}#d=${btoa(JSON.stringify(d)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+export function toLink(d: Design) {
+  const bytes = new TextEncoder().encode(JSON.stringify(slim(d)));
+  const code = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+  return `${location.origin}${location.pathname}#d=${code.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
 
 export function fromLink(hash: string): Design | null {
-  const m = /^#d=([A-Za-z0-9_-]{1,8000})$/.exec(hash);
+  const m = /^#d=([A-Za-z0-9_-]{1,60000})$/.exec(hash);
   if (!m) return null;
   try {
-    return readDesign(JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))));
+    const raw = atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
+    return readDesign(JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, (c) => c.charCodeAt(0)))));
   } catch {
     return null;
   }

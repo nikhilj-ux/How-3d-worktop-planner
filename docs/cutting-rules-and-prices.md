@@ -1,56 +1,43 @@
 # Cutting rules and prices
 
-The numbers in the prototype. They come from the cut-list calculator unless marked **assumed**.
+The numbers in the prototype. Cut-outs and charges come from the
+[live builder](live-builder-features.md). Boards, gaps and joints come from the cut-list calculator.
+Anything marked **assumed** is neither.
 The code is in `prototype/src/lib/rules.ts`, `pricing.ts` and `catalogue.ts`. Change both together.
 
 ## Finished sizes
 
 | Worktop | Finished length |
 | --- | --- |
-| Straight run, L or galley, along a wall | Wall length less 5 mm |
-| U-shape, longest worktop | Wall length less 10 mm (5 mm at each wall) |
-| The worktop that meets the corner | Wall length less 5 mm, less the depth of Worktop A |
+| Straight run, L or galley, along a wall | Wall length less 5mm |
+| U-shape, longest worktop | Wall length less 10mm (5mm at each wall) |
+| The worktop that meets the corner | Wall length less 5mm, less the depth of Worktop A |
 | Island | Exactly as typed |
 
-Example: a 3,005 mm wall gives 3,000 mm. A 2,405 mm wall that meets a 620 mm deep worktop gives 1,780 mm.
+Example: a 3,005mm wall gives 3,000mm. A 2,405mm wall that meets a 620mm deep worktop gives 1,780mm.
 
-- Shortest worktop: 300 mm. Longest wall: 6,000 mm.
-- Worktop A must carry on at least 300 mm past a corner (**assumed**).
-- A U-shape needs at least 600 mm between its two sides, to stand in (**assumed**).
-- The saw takes 4 mm, so cutting 1,780 mm from a 2,000 mm board leaves a 216 mm offcut.
+- Shortest worktop: 300mm. Longest wall: 6,000mm.
+- Worktop A must carry on at least 300mm past a corner (**assumed**).
+- A U-shape needs at least 600mm between its two sides, to stand in (**assumed**).
+- The saw takes 4mm, so cutting 1,780mm from a 2,000mm board leaves a 216mm offcut.
 - Longer than the longest board: two pieces with one joint, using the cheapest pair of boards.
 
-## Cut-outs
+## Cut-outs and charges
 
-| Rule | Least |
-| --- | --- |
-| Wood in front of a sink or hob | 40 mm |
-| Wood behind it | 40 mm |
-| From an end | 50 mm |
-| From a joint, including a corner joint | 50 mm |
-| Between two cut-outs | 50 mm |
-| Around a tap or cable hole | 40 mm (**assumed**) |
-| Between a hole and a cut-out | 20 mm (**assumed**) |
-| Behind a sink that has a tap hole | 75 mm (**assumed**) |
-| Smallest cut-out | 200 × 200 mm (**assumed**) |
+These are the live builder's, so they are listed once, in
+[Features on the live builder](live-builder-features.md). The first cut is charged at £17.95 on **each**
+worktop, not once for the kitchen.
 
-Usual distance from the front: undermount sink 85 mm, overmount sink 60 mm, hob 60 mm. A Belfast sink
-sits at an open front edge.
+The kitchen adds a few rules of its own:
 
-## Charges
+| Rule | Least | From |
+| --- | --- | --- |
+| A sink, hob or hole from a joint, including a corner joint | 50mm | Calculator |
+| Between a sink and a hob | 50mm | Calculator |
+| Upstand, 3M | £45.00 | |
 
-| What | Price inc. VAT |
-| --- | --- |
-| First cut | £17.95 |
-| Each further cut | £12.50 |
-| Sink or hob cut-out | £65.00 |
-| Tap or cable hole | £16.00 |
-| Joint, corner or in a long run | £74.00 (**assumed**) |
-| Upstand, 3 m | £45.00 |
-| Edge profile, per metre | £9.50 |
-| Rounded corner, each | £25.00 |
-| 3-coat oiling, per metre | £25.20 (**assumed** the same for every depth) |
-| Chopping boards from an offcut | from £12.50 |
+The calculator has lower limits than live for sinks and hobs: 50mm from an end and 40mm from the front
+and back. The prototype follows live.
 
 ## Boards
 
@@ -59,13 +46,13 @@ must read them from the shop.
 
 ## The example kitchen
 
-An L with a left corner, 40 mm thick: walls of 3,005 and 2,405 mm, both 620 mm deep, and a
-1,500 × 930 mm island. The tests check every one of these totals.
+An L with a left corner, 40mm thick: walls of 3,005 and 2,405mm, both 620mm deep, and a
+1,500 × 930mm island. The tests check every one of these totals.
 
 | Step | Total |
 | --- | --- |
 | Boards only | £774.25 |
 | With the cut | £792.20 |
-| With a hob and a corner joint | £931.20 |
-| With a sink and a tap hole | £1,012.20 |
-| With upstands | £1,102.20 |
+| With a hob and a butt joint on both worktops | £931.20 |
+| With your own sink and a tap hole | £1,009.70 |
+| With upstands | £1,099.70 |

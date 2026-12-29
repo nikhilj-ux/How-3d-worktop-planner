@@ -1,364 +1,934 @@
 "use client";
 import { useId, type ReactNode } from "react";
-import { Choice, Field, Fields, Group, Heading, LinkButton, Note, Problem, Toggle, Icon } from "@/components/ui";
-import { FEES, mm, pounds } from "@/lib/catalogue";
-import { HOB, SINK_FIT, TOP_NAME, type Design, type EdgeProfile, type SinkFit, type TopId } from "@/lib/design";
-import { corners, layout, topIds } from "@/lib/layout";
-import { EDGE_LABEL, openCorners, openEdge, upstandLengths } from "@/lib/pricing";
-import { holeIssue, issues, place, topOf, type Target } from "@/lib/rules";
-import { useStore, type Panel } from "@/store";
+import { Choice, Comment, Field, Fields, Group, Heading, Icon, LinkButton, Note, Problem, RadioCard, Tick, Tip, Toggle } from "@/components/ui";
+import { FEES, pounds, sizeName } from "@/lib/catalogue";
+import {
+  HOB_SIZE,
+  OWN_SINK,
+  TOP_NAME,
+  USUAL_FRONT,
+  withFeature,
+  type Angle,
+  type Corner,
+  type Design,
+  type FeatureId,
+  type Features,
+  type Hole,
+  type Irregular,
+  type JointType,
+  type Side,
+  type Sink,
+  type SinkFit,
+  type SinkTap,
+  type Spot,
+  type TopId,
+} from "@/lib/design";
+import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, MODEL_RADIUS, modelOf, OIL_NAME, RADII, SERIES, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL, TOOLS } from "@/lib/features";
+import { allowance, topIds, type Top } from "@/lib/layout";
+import { planTop, quote, upstandLengths, type Offcut } from "@/lib/pricing";
+import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
+import { useStore } from "@/store";
+import { EdgePicker, Off, Priced, SidePicker, SpotPicker } from "./Pickers";
 
-const from = (n: number) => `from ${pounds(n)}`;
+const flip = <T,>(all: T[], x: T) => (all.includes(x) ? all.filter((y) => y !== x) : [...all, x]);
+const nextId = (all: { id: number }[]) => Math.max(0, ...all.map((x) => x.id)) + 1;
 
-/** First free spot for a new hole, looking along the back of each worktop. */
-function newHole(d: Design, use: "tap" | "cable"): Design | null {
-  const id = Math.max(0, ...d.holes.map((h) => h.id)) + 1;
-  const dia = use === "tap" ? 35 : 60;
-  for (const top of topIds(d)) {
-    const t = topOf(d, top)!;
-    for (let step = 0; step <= 20; step++) {
-      const shift = Math.ceil(step / 2) * (step % 2 ? 1 : -1) * (t.length / 22);
-      const hole = { id, top, use, dia, left: Math.round(t.length / 2 + shift), back: 70 };
-      const next = { ...d, holes: [...d.holes, hole] };
-      if (!holeIssue(next, hole)) return next;
-    }
+// ---------- where each feature starts ----------
+
+function newHole(d: Design, t: Top, items: Hole[]): Hole {
+  const id = nextId(items);
+  const spot = (left: number): Hole => ({ id, left, back: 70, dia: 35, later: false });
+  for (let k = 0; k <= 20; k++) {
+    const h = spot(Math.round(t.length / 2 + Math.ceil(k / 2) * (k % 2 ? 1 : -1) * (t.length / 22)));
+    const tried = withFeature(d, t.id, "holes", { items: [...items, h], note: "" });
+    const near = items.some((x) => Math.hypot(x.left - h.left, x.back - h.back) < 300);
+    if (!near && !issues(tried).some((i) => i.target === "holes" && i.item === id && i.top === t.id)) return h;
   }
-  return null;
+  return spot(Math.round(t.length / 2));
+}
+const newCut = (t: Top, items: Irregular[]): Irregular => ({ id: nextId(items), shape: "rectangle", left: Math.round(t.length / 2) - 50 + items.length * 150, back: 0, w: 100, d: 100, r: 50, later: false });
+const newAngle = (items: Angle[]): Angle => ({ id: nextId(items), edge: null, corner: null, depth: 0, later: false });
+
+/** Where this worktop meets another one. */
+function meets(t: Top): { spot: Spot; other: TopId | null }[] {
+  if (t.rightEnd === "stops") return [{ spot: "middle-right", other: "A" }];
+  if (t.leftEnd === "stops") return [{ spot: "middle-left", other: "A" }];
+  const out: { spot: Spot; other: TopId | null }[] = [];
+  if (t.metLeft) out.push({ spot: "bottom-left", other: "B" });
+  if (t.metRight) out.push({ spot: "bottom-right", other: t.metLeft ? "C" : "B" });
+  return out;
 }
 
-function Row({ icon, title, detail, action, onClick, bad, off }: { icon: string; title: string; detail: string; action: "edit" | "add"; onClick: () => void; bad?: boolean; off?: boolean }) {
-  return (
-    <button type="button" disabled={off} onClick={onClick} className={`flex w-full items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left ${bad ? "border-bad bg-bad-soft" : "border-line bg-white enabled:hover:border-ink-3"} ${off ? "opacity-55" : ""}`}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/icons/${icon}.svg`} alt="" width={22} height={22} className="shrink-0" />
-      <span className="flex-1">
-        <span className="block font-semibold">{title}</span>
-        <span className={`block text-xs ${bad ? "text-bad" : "text-ink-2"}`}>{detail}</span>
-      </span>
-      {action === "edit" ? <span className="font-semibold text-leaf">Edit</span> : !off && <Icon name="plus" className="text-leaf" />}
-    </button>
-  );
+function begin(d: Design, t: Top, id: FeatureId): Design {
+  const set = <K extends FeatureId>(k: K, v: Features[K]) => withFeature(d, t.id, k, v);
+  const note = "";
+  switch (id) {
+    case "cut":
+      return set("cut", { keep: false, custom: null, note });
+    case "edge":
+      return set("edge", { profile: null, sides: [], note });
+    case "oil":
+      return set("oil", { coats: null, note });
+    case "bar":
+      return set("bar", { brackets: null, note });
+    case "ellipse":
+      return set("ellipse", { ends: [], depth: Math.min(200, Math.floor(t.depth / 2)), later: false, note });
+    case "radius":
+      return set("radius", { corners: [], same: true, r: {}, later: false, note });
+    case "hob": {
+      const at = place(d, t.id, "hob", HOB_SIZE) ?? { left: END_GAP, back: EDGE_GAP, w: HOB_SIZE.w, d: HOB_SIZE.d };
+      return set("hob", { ...at, later: false, note });
+    }
+    case "sink":
+      return set("sink", { left: 0, back: 0, w: 0, d: 0, later: false, own: false, fit: null, series: null, model: null, radius: OWN_SINK.radius, tap: null, grooveLeft: null, grooveRight: null, note });
+    case "holes":
+      return set("holes", { items: [newHole(d, t, [])], note });
+    case "joints":
+      return set("joints", { type: null, spots: meets(t).map((m) => m.spot), note });
+    case "irregular":
+      return set("irregular", { items: [newCut(t, [])], note });
+    case "angled":
+      return set("angled", { items: [newAngle([])], note });
+  }
 }
+
+// ---------- the list of tools ----------
+
+const boardName = (d: Design, t: Top) => sizeName(t.length, t.depth, d.thickness);
 
 export function FeatureList() {
   const d = useStore((s) => s.design);
   const set = useStore((s) => s.set);
   const open = useStore((s) => s.open);
-  const found = issues(d);
-  const bad = (t: Target) => found.find((i) => i.target === t)?.title;
-  const added: ReactNode[] = [];
-  const more: ReactNode[] = [];
+  const top = useStore((s) => s.top);
+  const pickTop = useStore((s) => s.pickTop);
+  const t = topOf(d, top)!;
+  const found = issues(d).filter((i) => i.step === "features");
+  const q = quote(d);
+  const lines = q.groups.find((g) => g.id === top)!.lines;
+  const count = q.groups.reduce((a, g) => a + g.lines.length, 0);
 
-  const n = corners(d.shape);
-  const edit = (key: string, icon: string, title: string, detail: string, panel: Panel, wrong?: string) =>
-    added.push(<Row key={key} icon={icon} title={title} detail={wrong ?? detail} bad={!!wrong} action="edit" onClick={() => open(panel)} />);
-  const add = (key: string, icon: string, title: string, detail: string, onClick: () => void, off?: boolean) =>
-    more.push(<Row key={key} icon={icon} title={title} detail={detail} action="add" onClick={onClick} off={off} />);
-
-  const put = (what: "sink" | "hob") => {
-    const spot = place(d, what, what === "sink" ? SINK_FIT.under : HOB);
-    if (!spot) return;
-    set({ ...d, ...(what === "sink" ? { sink: { ...spot, fit: "under" as const, own: false, radius: SINK_FIT.under.radius, tap: true } } : { hob: spot }) });
-    open(what);
+  const start = (id: FeatureId, on: TopId) => {
+    pickTop(on);
+    const has = d.features[on][id];
+    open(id, has ? undefined : begin(d, topOf(d, on)!, id));
   };
-
-  if (d.sink) edit("sink", "sink_cut", "Sink cut-out", `${TOP_NAME[d.sink.top]}, ${SINK_FIT[d.sink.fit].label.toLowerCase()}, ${pounds(FEES.sinkCutout)}`, "sink", bad("sink"));
-  else {
-    const room = place(d, "sink", SINK_FIT.under);
-    add("sink", "sink_cut", "Sink cut-out", room ? pounds(FEES.sinkCutout) : "No worktop has room for one", () => put("sink"), !room);
-  }
-  if (d.hob) edit("hob", "hob_cut", "Hob cut-out", `${TOP_NAME[d.hob.top]}, ${mm(d.hob.w)} × ${mm(d.hob.d)} mm, ${pounds(FEES.hobCutout)}`, "hob", bad("hob"));
-  else {
-    const room = place(d, "hob", HOB);
-    add("hob", "hob_cut", "Hob cut-out", room ? pounds(FEES.hobCutout) : "No worktop has room for one", () => put("hob"), !room);
-  }
-  for (const h of d.holes) edit(`h${h.id}`, "tap_holes", h.use === "tap" ? "Tap hole" : "Cable hole", `${TOP_NAME[h.top]}, ${h.dia} mm, ${pounds(FEES.hole)}`, `hole-${h.id}`, bad(`hole-${h.id}`));
-  add("hole", "tap_holes", "Tap or cable hole", pounds(FEES.hole), () => {
-    const next = newHole(d, "tap");
-    if (!next) return;
-    set(next);
-    open(`hole-${next.holes[next.holes.length - 1].id}`);
-  }, d.holes.length >= 8);
-  if (n) {
-    if (d.cornerJoint) edit("joint", "butt_joints", n > 1 ? "Corner joints" : "Corner joint", `${n > 1 ? "A to B and A to C" : "A to B"}, ${pounds(n * FEES.joint)}`, "joint");
-    else add("joint", "butt_joints", n > 1 ? "Corner joints" : "Corner joint", pounds(n * FEES.joint), () => open("joint"));
-  }
-  if (d.upstands) edit("up", "cut_to_size", "Upstands", `${upstandLengths(d)} × 3 m, ${pounds(upstandLengths(d) * FEES.upstand3m)}`, "upstands");
-  else add("up", "cut_to_size", "Upstands", from(FEES.upstand3m), () => open("upstands"));
-  if (d.edge !== "square") edit("edge", "edge_profile", "Edge profile", EDGE_LABEL[d.edge], "edge");
-  else add("edge", "edge_profile", "Edge profile", `${pounds(FEES.edgePerMetre)} per metre`, () => open("edge"));
-  if (d.oil) edit("oil", "oiling", "Oiling", "3 coats on every worktop", "oil");
-  else add("oil", "oiling", "Oiling", `${pounds(FEES.oilPerMetre)} per metre`, () => open("oil"));
-  if (d.rounded.tops.length) edit("round", "radius_corner", "Rounded corners", `${d.rounded.tops.map((t) => TOP_NAME[t]).join(", ")}, ${d.rounded.radius} mm`, "rounded");
-  else add("round", "radius_corner", "Rounded corners", from(FEES.roundedCorner), () => open("rounded"));
-  add("walls", "irregular_cut", "Angled or uneven walls", "Not in this prototype yet", () => {}, true);
 
   return (
     <>
-      <Heading title="Add your features" text="Tap a feature, then place it on the worktop." />
-      {added.length > 0 && (
-        <Group title="Added" side={String(added.length)}>
-          {added}
-        </Group>
-      )}
-      <Group title={added.length ? "Add more" : "Choose a feature"}>{more}</Group>
+      <Heading title="Custom Tools" text="Pick a worktop, then add what it needs." />
+      <Choice label="Which worktop?" value={top} onChange={pickTop} options={topIds(d).map((x) => ({ value: x, label: TOP_NAME[x] }))} />
+      <section>
+        <h2 className="mb-2.5 text-sm text-ink-2">Main cut: {boardName(d, t)}</h2>
+        <ul className="grid grid-cols-2 gap-2">
+          {TOOLS.map((x) => {
+            const added = lines.some((l) => l.id === x.id);
+            return (
+              <li key={x.id}>
+                <button type="button" onClick={() => start(x.id, top)} className={`relative flex h-full min-h-[76px] w-full flex-col items-start justify-between gap-1.5 rounded-lg border p-3 text-left leading-snug hover:border-ink-3 ${added ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`}>
+                  <span className="flex items-center gap-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/icons/${x.icon}.svg`} alt="" width={20} height={20} />
+                    {added && (
+                      <span className="flex items-center gap-1 text-xs font-semibold text-leaf">
+                        <Icon name="check" size={14} /> Added
+                      </span>
+                    )}
+                  </span>
+                  {x.name}
+                  {x.star && (
+                    <svg viewBox="0 0 24 24" width={14} height={14} className="absolute top-3 right-3 fill-[#d08c4a]" aria-hidden>
+                      <path d="M12 2l3 7 7 .6-5.300 4.700 1.600 7.200L12 17.700 5.700 21.500l1.600-7.200L2 9.600 9 9z" />
+                    </svg>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <Group title="Your Custom Selection" side={`${count} ${count === 1 ? "feature" : "features"}`}>
+        {q.groups
+          .filter((g) => g.id !== "finish" && g.lines.length)
+          .map((g) => (
+            <section key={g.id} className="space-y-2">
+              <h3 className="text-sm font-semibold text-ink-2">{g.title}</h3>
+              {g.lines.map((l, i) => {
+                const wrong = found.find((x) => x.top === g.id && x.target === l.id);
+                return (
+                  <div key={i} className={`rounded-lg p-3 ${wrong ? "border border-bad bg-bad-soft" : "bg-soft"}`}>
+                    <p className="flex justify-between gap-3 font-semibold">
+                      <span>{l.label}</span>
+                      <span>{pounds(l.price)}</span>
+                    </p>
+                    <p className={`text-[13px] leading-snug whitespace-pre-line ${wrong ? "text-bad" : "text-ink-2"}`}>{wrong?.title ?? l.detail}</p>
+                    {l.id && (
+                      <p className="-mb-2 flex gap-5">
+                        <SmallButton icon="pen" label={`Edit ${l.label}, ${g.title}`} onClick={() => start(l.id!, g.id as TopId)}>
+                          Edit
+                        </SmallButton>
+                        {l.id !== "cut" && (
+                          <SmallButton icon="bin" red label={`Delete ${l.label}, ${g.title}`} onClick={() => set((x) => withFeature(x, g.id as TopId, l.id!, null))}>
+                            Delete
+                          </SmallButton>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          ))}
+        {!count && <p className="text-ink-2">Nothing added yet.</p>}
+      </Group>
+
+      <Group title="For the whole kitchen">
+        <button type="button" onClick={() => open("upstands")} className="flex w-full items-center justify-between gap-3 rounded-lg border border-line px-3.5 py-2.5 text-left hover:border-ink-3">
+          <span>
+            <span className="block font-semibold">Upstands</span>
+            <span className="block text-xs text-ink-2">{d.upstands ? `Added, ${pounds(upstandLengths(d) * FEES.upstand3m)}` : `from ${pounds(FEES.upstand3m)}`}</span>
+          </span>
+          <Icon name={d.upstands ? "pen" : "plus"} className="text-leaf" />
+        </button>
+      </Group>
     </>
   );
 }
 
-function PanelHead({ title, text }: { title: string; text: string }) {
-  const open = useStore((s) => s.open);
+const SmallButton = ({ icon, red, label, onClick, children }: { icon: "pen" | "bin" | "plus"; red?: boolean; label?: string; onClick: () => void; children: ReactNode }) => (
+  <button type="button" aria-label={label} onClick={onClick} className={`inline-flex min-h-11 items-center gap-1.5 text-[13px] hover:underline ${red ? "text-bad" : ""}`}>
+    <Icon name={icon} size={15} /> {children}
+  </button>
+);
+
+// ---------- the panels ----------
+
+function Panel({ id, cost, unit, costs, children }: { id: FeatureId; cost?: number; unit?: string; costs?: [string, number][]; children: ReactNode }) {
+  const d = useStore((s) => s.design);
+  const top = useStore((s) => s.top);
+  const close = useStore((s) => s.close);
+  const set = useStore((s) => s.set);
+  const t = topOf(d, top)!;
+  const rows: [string, number][] = costs ?? (cost !== undefined ? [["Feature cost:", cost]] : []);
+  const f = d.features[top][id] as { note: string } | null;
+  // A message about one hole or cut sits with it. Everything else goes here.
+  const wrong = issues(d).filter((i) => i.target === id && i.top === top && i.item === undefined);
   return (
-    <div>
-      <LinkButton onClick={() => open(null)} className="mb-2">
-        <Icon name="back" size={18} /> All features
-      </LinkButton>
-      <Heading title={title} text={text} />
+    <>
+      <div>
+        <LinkButton onClick={() => close(false)} className="mb-2">
+          <Icon name="back" size={18} /> Custom Tools
+        </LinkButton>
+        <h1 className="text-lg leading-snug font-semibold">
+          Add {TOOL[id].name} - {boardName(d, t)}
+        </h1>
+        <p className="mt-0.5 text-[13px] font-semibold text-leaf">{TOP_NAME[top]}</p>
+        <p className="mt-1.5 text-ink-2">{TOOL[id].text}</p>
+      </div>
+      {rows.length > 0 && (
+        <dl className="divide-y divide-line rounded-lg bg-soft px-3.5">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-3 py-2.5 font-semibold">
+              <dt>{k}</dt>
+              <dd>
+                {pounds(v)} {unit && <span className="text-[13px] font-normal">{unit}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {children}
+      {wrong.map((i) => (
+        <Problem key={i.title} issue={i} />
+      ))}
+      {f && <Comment value={f.note} onChange={(note) => set((x) => withFeature(x, top, id, { ...x.features[top][id]!, note } as never))} />}
+    </>
+  );
+}
+
+/** The feature being edited, and how to change it. */
+function useFeature<K extends FeatureId>(id: K) {
+  const d = useStore((s) => s.design);
+  const top = useStore((s) => s.top);
+  const set = useStore((s) => s.set);
+  const t = topOf(d, top)!;
+  const f = d.features[top][id];
+  const patch = (p: Partial<NonNullable<Features[K]>>) => set((x) => (x.features[top][id] ? withFeature(x, top, id, { ...x.features[top][id]!, ...p } as Features[K]) : x));
+  const wrong = issues(d).filter((i) => i.target === id && i.top === top);
+  const bad = (field: FieldName, item?: number) => wrong.some((i) => i.field === field && i.item === item);
+  return { d, t, f, patch, wrong, bad, set };
+}
+
+const Later = ({ what, on, onChange }: { what: string; on: boolean; onChange: (v: boolean) => void }) => (
+  <Tick on={on} onChange={onChange}>
+    I&apos;ll confirm {what} measurements later.
+  </Tick>
+);
+const Sub = ({ children }: { children: ReactNode }) => <h2 className="-mb-2 text-base font-semibold">{children}</h2>;
+
+function EveryTop({ id }: { id: "edge" | "oil" | "bar" }) {
+  const d = useStore((s) => s.design);
+  const top = useStore((s) => s.top);
+  const set = useStore((s) => s.set);
+  const others = topIds(d).filter((x) => x !== top);
+  if (!others.length) return null;
+  const mine = JSON.stringify(d.features[top][id]);
+  const on = others.every((x) => JSON.stringify(d.features[x][id]) === mine);
+  return (
+    <Tick
+      on={on}
+      onChange={(v) => {
+        const before = useStore.getState().before!.design;
+        set((x) => others.reduce((a, o) => withFeature(a, o, id, v ? x.features[top][id] : before.features[o][id]), x));
+      }}
+    >
+      Do the same on every worktop
+    </Tick>
+  );
+}
+
+function CutPanel() {
+  const { d, t, f, patch, set } = useFeature("cut");
+  const name = useId();
+  if (!f) return null;
+  const plan = planTop(t.length, t.depth, d.thickness);
+  const offcuts: Offcut[] = plan.ok ? plan.offcuts : [];
+  const size = (p: { length?: number; depth?: number }) =>
+    set((x) => ({ ...x, sized: true, joinOk: x.joinOk.filter((j) => j !== t.id), sizes: { ...x.sizes, [t.id]: { length: p.length === undefined ? x.sizes[t.id].length : p.length + allowance(x, t.id), depth: p.depth ?? x.sizes[t.id].depth } } }));
+  const wrong = issues(d).filter((i) => i.step === "measure" && (i.top === t.id || i.top === "I"));
+  const pieces = f.custom ?? [];
+  const biggest = offcuts[0];
+  return (
+    <Panel id="cut" costs={[["First Cut", FEES.firstCut], ["Additional Cuts", FEES.nextCut]]}>
+      <Sub>Cut dimensions</Sub>
+      <Tip>Blade loss: 4mm per cut. Size tolerance: ±1–2mm.</Tip>
+      <Fields>
+        <Field label="Length" value={t.length} min={300} bad={wrong.some((i) => i.top === t.id && i.field === "length")} onChange={(length) => size({ length })} hint="Min. 300mm, ±2mm tolerance" />
+        <Field label="Width" value={t.depth} min={200} bad={wrong.some((i) => i.top === t.id && i.field === "depth")} onChange={(depth) => size({ depth })} hint="Min. 200mm, ±2mm tolerance" />
+      </Fields>
+      {t.id !== "I" && <p className="-mt-2 text-[13px] text-ink-2">This is the finished size, after the gap at the wall and any corner.</p>}
+      {wrong.map((i) => (
+        <Problem key={i.title} issue={i} />
+      ))}
+      {biggest && (
+        <Group title="Offcut Available" side={offcuts.map((o) => `${o.length} × ${o.width}mm`).join(", ")}>
+          <p>Do you want to receive the offcut?</p>
+          <div className="grid grid-cols-2 gap-2">
+            <RadioCard name={`${name}k`} on={f.keep} onChange={() => patch({ keep: true })} title="Yes" detail="Keep offcut" />
+            <RadioCard name={`${name}k`} on={!f.keep} onChange={() => patch({ keep: false, custom: null })} title="No" detail="No, thanks" />
+          </div>
+          {f.keep && (
+            <>
+              <p className="pt-2">How would you prefer to receive the offcut?</p>
+              <div className="grid grid-cols-2 gap-2">
+                <RadioCard name={`${name}h`} on={!f.custom} onChange={() => patch({ custom: null })} title="As it is" detail="Receive as it is" />
+                <RadioCard name={`${name}h`} on={!!f.custom} onChange={() => patch({ custom: [{ id: 1, ...biggest }] })} title="Custom size" detail={`${pounds(FEES.nextCut)}/cut`} />
+              </div>
+              {pieces.map((p, i) => (
+                <Item key={p.id} title={`Offcut Size${pieces.length > 1 ? ` ${i + 1}` : ""}`} onRemove={pieces.length > 1 ? () => patch({ custom: pieces.filter((x) => x.id !== p.id) }) : undefined}>
+                  <Fields>
+                    <Field label="Length" value={p.length} min={20} max={Math.max(...offcuts.map((o) => o.length))} hint="Min. 20mm" onChange={(length) => patch({ custom: pieces.map((x) => (x.id === p.id ? { ...x, length } : x)) })} />
+                    <Field label="Width" value={p.width} min={20} max={Math.max(...offcuts.map((o) => o.width))} hint="Min. 20mm" onChange={(width) => patch({ custom: pieces.map((x) => (x.id === p.id ? { ...x, width } : x)) })} />
+                  </Fields>
+                </Item>
+              ))}
+              {f.custom && (
+                <More off={pieces.length >= 6} onClick={() => patch({ custom: [...pieces, { id: nextId(pieces), length: 20, width: 20 }] })}>
+                  Add another offcut
+                </More>
+              )}
+            </>
+          )}
+        </Group>
+      )}
+    </Panel>
+  );
+}
+
+function EdgePanel() {
+  const { f, patch } = useFeature("edge");
+  if (!f) return null;
+  return (
+    <Panel id="edge" cost={FEES.edgePerMetre} unit="per metre">
+      <Group title="Select edge profile" side="Images are of the side view.">
+        <EdgePicker value={f.profile} onChange={(profile) => patch({ profile })} />
+      </Group>
+      <Group title="Select sides to profile">
+        <p>Please select a side that you want to apply Edge Profiling to. You can select multiple sides.</p>
+        <SidePicker label="Select sides to profile" sides={SIDES.map((id) => ({ id, name: SIDE_NAME[id] }))} value={f.sides} onToggle={(s) => patch({ sides: flip(f.sides, s) })} />
+      </Group>
+      <EveryTop id="edge" />
+    </Panel>
+  );
+}
+
+function OilPanel() {
+  const { t, f, patch } = useFeature("oil");
+  const name = useId();
+  if (!f) return null;
+  return (
+    <Panel id="oil">
+      <Tip>We highly recommend pre-oiling all wood worktops. Pre-oiling provides an initial protective seal that will help ensure best long-term performance.</Tip>
+      <div className="space-y-2.5">
+        {([3, 5] as const).map((c) => (
+          <RadioCard
+            key={c}
+            name={name}
+            on={f.coats === c}
+            onChange={() => patch({ coats: c })}
+            title={OIL_NAME[c]}
+            detail={
+              <>
+                {c === 5 && <span className="block text-leaf">ZERO Maintenance for 18 months</span>}
+                <span className="flex items-center gap-1.5 text-ink">
+                  <s className="text-xs text-ink-3">{pounds(FEES.oilWas[c])}</s>
+                  <span className="font-semibold">{pounds(FEES.oil[c])}/m</span>
+                  <Off />
+                </span>
+              </>
+            }
+            side={
+              <>
+                {pounds(Math.round((t.length / 1000) * FEES.oil[c]))} <span className="text-[13px] font-normal">Total</span>
+              </>
+            }
+          />
+        ))}
+      </div>
+      <EveryTop id="oil" />
+    </Panel>
+  );
+}
+
+function BarPanel() {
+  const { f, patch } = useFeature("bar");
+  const name = useId();
+  if (!f) return null;
+  return (
+    <Panel id="bar">
+      <div className="space-y-2.5">
+        {([1, 2, 3] as const).map((n) => (
+          <RadioCard
+            key={n}
+            name={name}
+            on={f.brackets === n}
+            onChange={() => patch({ brackets: n })}
+            title={`T-Bar Steel Reinforcement - ${n} ${n === 1 ? "Bracket" : "Brackets"}`}
+            detail={n === 2 ? <span className="mt-1 inline-block rounded bg-[#f2c14e] px-1.5 py-0.5 text-xs font-semibold text-ink">Most popular</span> : undefined}
+            side={pounds(FEES.bars[n])}
+          />
+        ))}
+      </div>
+      <EveryTop id="bar" />
+    </Panel>
+  );
+}
+
+function EllipsePanel() {
+  const { t, f, patch, bad } = useFeature("ellipse");
+  if (!f) return null;
+  return (
+    <Panel id="ellipse" cost={FEES.ellipseEnd} unit="per end">
+      <Group title="Ellipse end position">
+        <p>Select worktop edge to apply the ellipse end</p>
+        <SidePicker
+          label="Ellipse end position"
+          sides={[
+            { id: "left" as const, name: "Left" },
+            { id: "right" as const, name: "Right" },
+          ]}
+          value={f.ends}
+          onToggle={(s) => patch({ ends: flip(f.ends, s) })}
+        />
+      </Group>
+      <Later what="my ellipse end" on={f.later} onChange={(later) => patch({ later })} />
+      {f.later ? null : f.ends.length ? (
+        <Field label="Enter the depth of the ellipse" value={f.depth} min={ELLIPSE_MIN} max={Math.floor(t.depth / 2)} bad={bad("depth")} onChange={(depth) => patch({ depth })} hint={`Minimum ${ELLIPSE_MIN}mm`} />
+      ) : (
+        <p className="text-ink-2">Select at least one end above to enter a depth.</p>
+      )}
+    </Panel>
+  );
+}
+
+function RadiusChoice({ title, value, half, bad, onChange }: { title: string; value?: number; half: number; bad: boolean; onChange: (r: number) => void }) {
+  const custom = value !== undefined && !RADII.includes(value);
+  const name = useId();
+  const pill = (on: boolean) => `grid min-h-11 cursor-pointer place-items-center rounded-lg text-sm has-focus-visible:outline-2 has-focus-visible:outline-leaf ${on ? "border-2 border-leaf bg-leaf-soft font-semibold" : "border border-line-2 hover:border-ink-3"}`;
+  return (
+    <fieldset className="space-y-2.5">
+      <legend className="mb-2 font-semibold">{title}</legend>
+      <div className="grid grid-cols-5 gap-2">
+        {RADII.map((r) => (
+          <label key={r} className={pill(value === r)}>
+            <input type="radio" name={name} checked={value === r} onChange={() => onChange(r)} className="sr-only" />
+            {r}mm
+          </label>
+        ))}
+        <label className={pill(custom)}>
+          <input type="radio" name={name} checked={custom} onChange={() => onChange(50)} className="sr-only" />
+          Custom
+        </label>
+      </div>
+      {custom && <Field label="Custom radius" value={value} min={RADIUS_MIN} max={half} bad={bad} onChange={onChange} hint={`Any size from ${RADIUS_MIN}mm to ${half}mm (half the worktop width).`} />}
+    </fieldset>
+  );
+}
+
+const CORNER_AT: Record<Corner, { row: 1 | 3; col: 1 | 3 }> = { "back-left": { row: 1, col: 1 }, "back-right": { row: 1, col: 3 }, "face-left": { row: 3, col: 1 }, "face-right": { row: 3, col: 3 } };
+
+function RadiusPanel() {
+  const { t, f, patch, bad } = useFeature("radius");
+  const name = useId();
+  if (!f) return null;
+  const half = Math.floor(t.depth / 2);
+  const picked = CORNERS.filter((c) => f.corners.includes(c));
+  const same = f.same || picked.length < 2;
+  const all = (r: number) => patch({ r: Object.fromEntries(CORNERS.map((c) => [c, r])) });
+  return (
+    <Panel id="radius" cost={FEES.radiusCorner} unit="per corner">
+      <Group title="Select corners to round">
+        <SpotPicker label="Select corners to round" spots={CORNERS.map((id) => ({ id, name: CORNER_NAME[id], ...CORNER_AT[id] }))} value={f.corners} onToggle={(c) => patch({ corners: flip(f.corners, c) })} />
+      </Group>
+      <Later what="my radius corner" on={f.later} onChange={(later) => patch({ later })} />
+      {f.later ? null : !picked.length ? (
+        <p className="text-ink-2">Select at least one corner above to choose a radius.</p>
+      ) : (
+        <>
+          {picked.length > 1 && (
+            <div className="grid grid-cols-2 gap-2">
+              <RadioCard name={name} on={f.same} onChange={() => patch({ same: true, r: f.r[picked[0]] === undefined ? {} : Object.fromEntries(CORNERS.map((c) => [c, f.r[picked[0]]])) })} title="Same radius" />
+              <RadioCard name={name} on={!f.same} onChange={() => patch({ same: false })} title="Per corner" />
+            </div>
+          )}
+          {same ? (
+            <RadiusChoice title={picked.length > 1 ? "Radius for selected corners" : `Radius for ${CORNER_NAME[picked[0]]}`} value={f.r[picked[0]]} half={half} bad={bad("radius")} onChange={all} />
+          ) : (
+            picked.map((c) => <RadiusChoice key={c} title={CORNER_NAME[c]} value={f.r[c]} half={half} bad={bad("radius")} onChange={(r) => patch({ r: { ...f.r, [c]: r } })} />)
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function HobPanel() {
+  const { f, patch, bad } = useFeature("hob");
+  if (!f) return null;
+  return (
+    <Panel id="hob" cost={FEES.hobCutout}>
+      <Later what="my hob cut" on={f.later} onChange={(later) => patch({ later })} />
+      {!f.later && (
+        <>
+          <Sub>Specify the size and position</Sub>
+          <Fields>
+            <Field label="Position from the left" value={f.left} bad={bad("left")} onChange={(left) => patch({ left })} hint={`Minimum ${END_GAP}mm`} />
+            <Field label="Position from the back" value={f.back} bad={bad("back")} onChange={(back) => patch({ back })} hint={`Minimum ${EDGE_GAP}mm`} />
+            <Field label="Length of the hob cut" value={f.w} bad={bad("w")} onChange={(w) => patch({ w })} hint={`Minimum ${CUTOUT_MIN}mm`} />
+            <Field label="Width of the hob cut" value={f.d} bad={bad("d")} onChange={(v) => patch({ d: v })} hint={`Minimum ${CUTOUT_MIN}mm`} />
+          </Fields>
+          <p className="-mt-1 text-[13px] text-ink-2">Or drag the hob on the worktop.</p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function SinkPanel() {
+  const { d, t, f, patch, bad } = useFeature("sink");
+  const name = useId();
+  if (!f) return null;
+  const model = f.own ? null : modelOf(f.series, f.model);
+  const belfast = f.fit === "belfast";
+  const chosen = !!f.fit && (f.own || !!model);
+
+  /** Puts a sink of this size in our usual place, unless it already has one. */
+  const settle = (p: Partial<Sink> & { w: number; d: number; fit: SinkFit }): Partial<Sink> => {
+    const front = USUAL_FRONT[p.fit];
+    const kept = f.w > 0 ? f.left + Math.round((f.w - p.w) / 2) : null;
+    const spot = place(withFeature(d, t.id, "sink", null), t.id, "sink", { w: p.w, d: p.d, front });
+    return { ...p, left: Math.max(0, kept ?? spot?.left ?? END_GAP), back: Math.max(0, spot?.back ?? t.depth - front - p.d) };
+  };
+  const pickFit = (fit: SinkFit) => {
+    if (f.own) return patch(settle({ fit, series: null, model: null, w: f.w || OWN_SINK.w, d: f.d || OWN_SINK.d, radius: f.radius || OWN_SINK.radius }));
+    const keep = f.series && FIT_SERIES[fit].includes(f.series) && model;
+    patch(keep ? settle({ fit, w: model.w, d: model.d }) : { fit, series: null, model: null, w: 0, d: 0 });
+  };
+  const pickOwn = (own: boolean) =>
+    patch(own ? (f.fit ? settle({ own, fit: f.fit, series: null, model: null, w: OWN_SINK.w, d: OWN_SINK.d, radius: OWN_SINK.radius }) : { own }) : { own, series: null, model: null, w: 0, d: 0, radius: MODEL_RADIUS });
+  const tap = f.tap;
+  const setTap = (p: Partial<SinkTap>) => tap && patch({ tap: { ...tap, ...p } });
+  const box = { ...f, back: belfast ? t.depth - f.d : f.back };
+
+  return (
+    <Panel id="sink" cost={FEES.sinkCutout}>
+      <Group title="Choose a sink">
+        <div className="grid grid-cols-2 gap-2">
+          <RadioCard name={`${name}o`} on={!f.own} onChange={() => pickOwn(false)} title="Choose from our collection" />
+          <RadioCard name={`${name}o`} on={f.own} onChange={() => pickOwn(true)} title="I have my own sink" />
+        </div>
+      </Group>
+      <Group title="Which sink type you prefer">
+        <Picks name={`${name}f`} options={(["under", "over", "belfast"] as const).map((x) => ({ value: x, label: FIT_NAME[x] }))} value={f.fit} onChange={pickFit} />
+      </Group>
+      {!f.own && f.fit && (
+        <Group title="Which sink series do you prefer">
+          <Picks name={`${name}s`} options={FIT_SERIES[f.fit].map((x) => ({ value: x, label: SERIES[x].name }))} value={f.series} onChange={(series) => patch({ series, model: null })} />
+        </Group>
+      )}
+      {!f.own && f.fit && f.series && (
+        <Group title="Which sink model suits your needs?">
+          {SERIES[f.series].models.map((m) => (
+            <RadioCard key={m.id} name={`${name}m`} on={f.model === m.id} onChange={() => patch(settle({ fit: f.fit!, model: m.id, w: m.w, d: m.d, radius: MODEL_RADIUS }))} title={m.name} detail={`${m.w} × ${m.d} × ${m.h}mm`} side={pounds(m.price)} />
+          ))}
+        </Group>
+      )}
+      {chosen && (
+        <>
+          <Later what="my sink cut" on={f.later} onChange={(later) => patch({ later })} />
+          {!f.later && (
+            <>
+              <Sub>Specify the size and position</Sub>
+              {model && (
+                <p>
+                  Sink dimensions:{" "}
+                  <strong className="font-semibold">
+                    {model.w}mm × {model.d}mm × {model.h}mm
+                  </strong>{" "}
+                  (fixed by the selected sink)
+                </p>
+              )}
+              <Fields>
+                {f.own && (
+                  <>
+                    <Field label="Length of the Sink cut" value={f.w} bad={bad("w")} onChange={(w) => patch({ w })} hint={`Minimum ${CUTOUT_MIN}mm`} />
+                    <Field label="Width of the Sink cut" value={f.d} bad={bad("d")} onChange={(v) => patch({ d: v })} hint={`Minimum ${CUTOUT_MIN}mm`} />
+                  </>
+                )}
+                <Field label="Position from the left" value={f.left} bad={bad("left")} onChange={(left) => patch({ left })} hint={`Minimum ${END_GAP}mm`} />
+                {!belfast && <Field label="Position from the back" value={f.back} bad={bad("back")} onChange={(back) => patch({ back })} hint={`Minimum ${EDGE_GAP}mm`} />}
+                {belfast && model && <Field label="Position from the back" value={box.back} off hint="Worked out from the sink width" />}
+                {f.fit !== "over" && (f.own ? (
+                  <Field label="Radius of the cut-out corner" value={f.radius} max={Math.floor(Math.min(f.w, f.d) / 2)} bad={bad("radius")} onChange={(radius) => patch({ radius })} hint={`Minimum ${SINK_RADIUS_MIN}mm`} />
+                ) : (
+                  <Field label="Radius of the cut-out corner" value={MODEL_RADIUS} off hint="Set by the selected sink" />
+                ))}
+              </Fields>
+              <p className="-mt-1 text-[13px] text-ink-2">Or drag the sink on the worktop.</p>
+            </>
+          )}
+          <Group title="Addons">
+            <p>Here you can add drainage grooves and tap hole to the sink cut.</p>
+            <Addon title="Tap Hole" now={FEES.sinkTap} was={FEES.sinkTapWas} on={!!tap} onChange={(on) => patch({ tap: on ? { center: true, later: false, left: 0, back: 0, dia: 35 } : null })} />
+            <Addon title="Drainage Grooves Right" now={FEES.groove} was={FEES.grooveWas} on={!!f.grooveRight} onChange={(on) => patch({ grooveRight: on ? 400 : null })} />
+            <Addon title="Drainage Grooves Left" now={FEES.groove} was={FEES.grooveWas} on={!!f.grooveLeft} onChange={(on) => patch({ grooveLeft: on ? 400 : null })} />
+          </Group>
+          {tap && (
+            <Group title="Tap Hole Details">
+              <Tick
+                on={tap.center}
+                onChange={(center) => {
+                  const p = tapPoint(box, { ...tap, center: true });
+                  setTap(center ? { center } : { center, left: Math.round(p.left), back: Math.round(p.back) });
+                }}
+              >
+                Place tap hole at the centre of the sink
+              </Tick>
+              <Later what="my tap hole" on={tap.later} onChange={(later) => setTap({ later })} />
+              {!tap.later && (
+                <Fields>
+                  {!tap.center && (
+                    <>
+                      <Field label="Position from the left" value={tap.left} bad={bad("tap-left")} onChange={(left) => setTap({ left })} hint={`Minimum ${HOLE_EDGE}mm`} />
+                      <Field label="Position from the back" value={tap.back} bad={bad("tap-back")} onChange={(back) => setTap({ back })} hint={`Minimum ${HOLE_EDGE}mm`} />
+                    </>
+                  )}
+                  <Field label="Diameter of the Tap Hole" value={tap.dia} bad={bad("tap-dia")} onChange={(dia) => setTap({ dia })} hint="The most common tap hole diameter is 35mm" />
+                </Fields>
+              )}
+            </Group>
+          )}
+          {(["Right", "Left"] as const).map((side) => {
+            const key = `groove${side}` as const;
+            return (
+              f[key] && (
+                <Group key={side} title={`Select ${side.toLowerCase()} drainage groove length`}>
+                  <Picks name={name + side} options={GROOVES.map((g) => ({ value: g, label: `${g}mm` }))} value={f[key]} onChange={(g) => patch({ [key]: g })} />
+                </Group>
+              )
+            );
+          })}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+/** Radio buttons with nothing chosen to begin with. */
+function Picks<T extends string | number>({ name, options, value, onChange }: { name: string; options: { value: T; label: string }[]; value: T | null; onChange: (v: T) => void }) {
+  return (
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      {options.map((o) => (
+        <label key={o.value} className={`grid min-h-12 cursor-pointer place-items-center rounded-lg px-1.5 text-center leading-tight has-focus-visible:outline-2 has-focus-visible:outline-leaf ${value === o.value ? "border-2 border-leaf bg-leaf-soft font-semibold" : "border border-line-2 hover:border-ink-3"}`}>
+          <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
+          {o.label}
+        </label>
+      ))}
     </div>
   );
 }
 
-const Remove = ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
-  <button type="button" onClick={onClick} className="inline-flex min-h-11 items-center gap-1.5 self-start font-semibold text-bad hover:underline">
-    <Icon name="bin" size={18} /> {children}
+const Addon = ({ title, now, was, on, onChange }: { title: string; now: number; was: number; on: boolean; onChange: (v: boolean) => void }) => (
+  <button type="button" aria-pressed={on} onClick={() => onChange(!on)} className={`flex w-full items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left ${on ? "border-2 border-leaf bg-leaf-soft" : "border border-line-2 hover:border-ink-3"}`}>
+    <span>
+      <span className="block">{title}</span>
+      <Priced now={pounds(now)} was={pounds(was)} />
+    </span>
+    <Icon name={on ? "check" : "plus"} className="text-leaf" />
   </button>
 );
 
-function TopChoice({ value, onChange }: { value: TopId; onChange: (t: TopId) => void }) {
-  const d = useStore((s) => s.design);
-  const ids = topIds(d);
-  if (ids.length < 2 && ids.includes(value)) return null;
+function Item({ title, onRemove, children }: { title: string; onRemove?: () => void; children: ReactNode }) {
   return (
-    <Group title="Which worktop?">
-      <Choice label="Which worktop?" value={value} onChange={onChange} options={ids.map((t) => ({ value: t, label: TOP_NAME[t] }))} />
-    </Group>
+    <section className="space-y-3 rounded-lg border border-line p-3.5">
+      <div className="flex min-h-6 items-center justify-between">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {onRemove && (
+          <button type="button" aria-label={`Remove ${title.toLowerCase()}`} onClick={onRemove} className="-my-2.5 -mr-2 grid size-11 place-items-center text-bad">
+            <Icon name="bin" size={18} />
+          </button>
+        )}
+      </div>
+      {children}
+    </section>
   );
 }
+const More = ({ children, off, onClick }: { children: ReactNode; off?: boolean; onClick: () => void }) => (
+  <button type="button" disabled={off} onClick={onClick} className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-leaf font-semibold text-leaf enabled:hover:bg-leaf-soft disabled:opacity-50">
+    <Icon name="plus" size={18} /> {children}
+  </button>
+);
+const Mine = ({ wrong, id }: { wrong: Issue[]; id: number }) => wrong.filter((i) => i.item === id).map((i) => <Problem key={i.title} issue={i} />);
+const MOST = 8;
 
-function CutoutPanel({ what }: { what: "sink" | "hob" }) {
-  const d = useStore((s) => s.design);
-  const set = useStore((s) => s.set);
-  const open = useStore((s) => s.open);
-  const c = d[what];
-  if (!c) return null;
-  const wrong = issues(d).filter((i) => i.target === what);
-  const bad = (f: string) => wrong.some((i) => i.field === f);
-  const sink = what === "sink" ? d.sink! : null;
-  const belfast = sink?.fit === "belfast";
-  const patch = (p: object) => set((x) => (x[what] ? { ...x, [what]: { ...x[what], ...p } } : x));
-
-  const toTop = (top: TopId) => {
-    const t = topOf(d, top)!;
-    // Try the usual place on the new worktop, else keep the size and let the rules explain.
-    const only = { ...d, [what]: { ...c, top, left: Math.round((t.metLeft + t.length - t.metRight - c.w) / 2) } } as Design;
-    const fix = issues(only).find((i) => i.target === what && i.field === "left")?.fix;
-    set(fix?.design ?? only);
-  };
-  const toFit = (fit: SinkFit) => {
-    const s = SINK_FIT[fit];
-    const size = sink!.own ? {} : { w: s.w, d: s.d, radius: s.radius };
-    patch({ fit, front: s.front, ...size });
-  };
-
+function HolesPanel() {
+  const { d, t, f, patch, wrong, bad } = useFeature("holes");
+  if (!f) return null;
+  const change = (id: number, p: Partial<Hole>) => patch({ items: f.items.map((h) => (h.id === id ? { ...h, ...p } : h)) });
   return (
-    <>
-      <PanelHead title={`Place your ${what}`} text="Drag it on the worktop, or type the distances." />
-      {sink && (
-        <Group title="How does it sit?">
-          <Choice label="How does it sit?" value={sink.fit} onChange={toFit} options={(["under", "over", "belfast"] as const).map((f) => ({ value: f, label: SINK_FIT[f].label }))} />
-        </Group>
-      )}
-      {sink && (
-        <Group title="Which sink?">
-          <Choice
-            label="Which sink?"
-            value={sink.own}
-            onChange={(own) => {
-              const s = SINK_FIT[sink.fit];
-              patch(own ? { own } : { own, w: s.w, d: s.d, radius: s.radius });
-            }}
-            options={[
-              { value: false, label: "Choose from ours" },
-              { value: true, label: "I have my own" },
-            ]}
-          />
-        </Group>
-      )}
-      {sink?.own ? (
-        <Group title="Your cut-out size" side="From the maker's template">
-          <Fields>
-            <Field label="Width" value={c.w} bad={bad("w")} onChange={(w) => patch({ w })} />
-            <Field label="Depth" value={c.d} bad={bad("d")} onChange={(v) => patch({ d: v })} />
-          </Fields>
-          <Fields>
-            <Field label="Corner radius" value={sink.radius} max={50} onChange={(radius) => patch({ radius: Math.max(1, radius) })} />
-            <div className="flex-1" />
-          </Fields>
-        </Group>
-      ) : (
-        <p className="flex justify-between">
-          <span className="text-ink-2">Cut-out size</span>
-          <span className="font-semibold">
-            {mm(c.w)} × {mm(c.d)} mm
-          </span>
-        </p>
-      )}
-      <TopChoice value={c.top} onChange={toTop} />
-      <Group title={`Position on ${TOP_NAME[c.top]}`}>
-        <Fields>
-          <Field label="From the left end" value={c.left} bad={bad("left")} onChange={(left) => patch({ left })} />
-          {belfast ? (
-            <div className="flex-1 self-end pb-1 text-[13px] leading-snug text-ink-2">A Belfast sink sits at the open front edge.</div>
-          ) : (
-            <Field label="From the front" value={c.front} bad={bad("front")} onChange={(front) => patch({ front })} />
+    <Panel id="holes" cost={FEES.hole} unit="each">
+      {f.items.map((h, i) => (
+        <Item key={h.id} title={`Hole ${i + 1}`} onRemove={f.items.length > 1 ? () => patch({ items: f.items.filter((x) => x.id !== h.id) }) : undefined}>
+          <Later what="my tap hole" on={h.later} onChange={(later) => change(h.id, { later })} />
+          {!h.later && (
+            <Fields>
+              <Field label="Position of centre from left" value={h.left} bad={bad("left", h.id)} onChange={(left) => change(h.id, { left })} hint={`Minimum ${HOLE_EDGE}mm`} />
+              <Field label="Position of centre from back" value={h.back} bad={bad("back", h.id)} onChange={(back) => change(h.id, { back })} hint={`Minimum ${HOLE_EDGE}mm`} />
+              <div className="col-span-2">
+                <Field label="Diameter of the tap hole / cable hole" value={h.dia} bad={bad("dia", h.id)} onChange={(dia) => change(h.id, { dia })} hint={`Minimum ${HOLE_MIN}mm, maximum ${HOLE_MAX}mm. The most common diameter is 35mm`} />
+              </div>
+            </Fields>
           )}
-        </Fields>
-      </Group>
-      {sink && <Toggle title="Add a tap hole behind the sink" detail={`35 mm · ${pounds(FEES.hole)}`} on={sink.tap} onChange={(tap) => patch({ tap })} />}
-      {wrong.length ? (
-        wrong.map((i) => <Problem key={i.title} issue={i} />)
-      ) : (
-        <Note icon="check">This position works. There is enough wood around the cut-out on every side.</Note>
-      )}
-      <Remove
-        onClick={() => {
-          set((x) => ({ ...x, [what]: null }));
-          open(null);
-        }}
-      >
-        Remove the {what}
-      </Remove>
-    </>
+          <Mine wrong={wrong} id={h.id} />
+        </Item>
+      ))}
+      <More off={f.items.length >= MOST} onClick={() => patch({ items: [...f.items, newHole(d, t, f.items)] })}>
+        Add another hole
+      </More>
+    </Panel>
   );
 }
 
-function HolePanel({ id }: { id: number }) {
-  const d = useStore((s) => s.design);
-  const set = useStore((s) => s.set);
-  const open = useStore((s) => s.open);
-  const h = d.holes.find((x) => x.id === id);
-  if (!h) return null;
-  const wrong = holeIssue(d, h);
-  const patch = (p: object) => set((x) => ({ ...x, holes: x.holes.map((y) => (y.id === id ? { ...y, ...p } : y)) }));
-  return (
-    <>
-      <PanelHead title="Place your hole" text="Drag it on the worktop, or type the distances." />
-      <Group title="What is it for?">
-        <Choice
-          label="What is it for?"
-          value={h.use}
-          onChange={(use) => patch({ use, dia: use === "tap" ? 35 : 60 })}
-          options={[
-            { value: "tap", label: "Tap, 35 mm" },
-            { value: "cable", label: "Cables, 60 mm" },
-          ]}
-        />
-      </Group>
-      <TopChoice value={h.top} onChange={(top) => patch({ top, left: Math.round(topOf(d, top)!.length / 2) })} />
-      <Group title={`Position on ${TOP_NAME[h.top]}`} side="To the middle of the hole">
-        <Fields>
-          <Field label="From the left end" value={h.left} bad={wrong?.field === "left"} onChange={(left) => patch({ left })} />
-          <Field label="From the back" value={h.back} bad={wrong?.field === "back"} onChange={(back) => patch({ back })} />
-        </Fields>
-      </Group>
-      {wrong ? <Problem issue={wrong} /> : <Note icon="check">This position works.</Note>}
-      <Remove
-        onClick={() => {
-          set((x) => ({ ...x, holes: x.holes.filter((y) => y.id !== id) }));
-          open(null);
-        }}
-      >
-        Remove this hole
-      </Remove>
-    </>
-  );
-}
+const SPOT_AT = (s: Spot) => {
+  const [row, col] = s.split("-");
+  return { row: ({ top: 1, middle: 2, bottom: 3 } as const)[row as "top"], col: ({ left: 1, center: 2, right: 3 } as const)[col as "left"] };
+};
 
-function SimplePanels({ panel }: { panel: "joint" | "upstands" | "edge" | "oil" | "rounded" }) {
-  const d = useStore((s) => s.design);
-  const set = useStore((s) => s.set);
+function JointsPanel() {
+  const { d, t, f, patch, set } = useFeature("joints");
   const id = useId();
-  const tops = layout(d).tops;
-  if (panel === "joint") {
-    const n = corners(d.shape);
-    return (
-      <>
-        <PanelHead title={n > 1 ? "Corner joints" : "Corner joint"} text="We cut the corner so the worktops meet in a tight, flat joint." />
-        <Toggle title={n > 1 ? "Cut and prepare both joints" : "Cut and prepare the joint"} detail={pounds(n * FEES.joint)} on={d.cornerJoint} onChange={(cornerJoint) => set((x) => ({ ...x, cornerJoint }))} />
-        <Note>Without this, your fitter cuts the joint on site.</Note>
-      </>
-    );
-  }
-  if (panel === "upstands") {
-    const n = upstandLengths(d);
-    return (
-      <>
-        <PanelHead title="Upstands" text="A low strip of matching wood that covers the gap at the wall." />
-        <Toggle title="Add upstands along every wall" detail={`80 mm high · ${n} × 3 m · ${pounds(n * FEES.upstand3m)}`} on={d.upstands} onChange={(upstands) => set((x) => ({ ...x, upstands }))} />
-        <Note>They come in 3 m lengths, for your fitter to trim.</Note>
-      </>
-    );
-  }
-  if (panel === "edge") {
-    const m = tops.reduce((a, t) => a + openEdge(t), 0) / 1000;
-    return (
-      <>
-        <PanelHead title="Edge profile" text="We shape every edge you can see and touch." />
-        <div className="space-y-2.5">
-          {(["square", "pencil", "round"] as EdgeProfile[]).map((e) => (
-            <label key={e} className={`flex cursor-pointer items-center gap-3 rounded-lg px-3.5 py-3 has-focus-visible:outline-2 has-focus-visible:outline-leaf ${d.edge === e ? "border-2 border-leaf bg-leaf-soft font-semibold" : "border border-line-2 hover:border-ink-3"}`}>
-              <input type="radio" name={id} className="size-[18px] accent-leaf" checked={d.edge === e} onChange={() => set((x) => ({ ...x, edge: e }))} />
-              <span className="flex-1">{EDGE_LABEL[e]}</span>
-              <span>{e === "square" ? "Included" : pounds(Math.round(m * FEES.edgePerMetre))}</span>
-            </label>
-          ))}
-        </div>
-        <Note>{m.toFixed(1)} m of edge at {pounds(FEES.edgePerMetre)} per metre.</Note>
-      </>
-    );
-  }
-  if (panel === "oil") {
-    const m = tops.reduce((a, t) => a + t.length, 0) / 1000;
-    return (
-      <>
-        <PanelHead title="Oiling" text="We oil your worktops before they leave the workshop." />
-        <Toggle title="3 coats of oil on every worktop" detail={pounds(Math.round(m * FEES.oilPerMetre))} on={d.oil} onChange={(oil) => set((x) => ({ ...x, oil }))} />
-        <Note>Solid wood needs oiling before use. Without this, you oil it yourself before fitting.</Note>
-      </>
-    );
-  }
-  const round = d.rounded;
+  if (!f) return null;
+  const others = meets(t).filter((m) => f.spots.includes(m.spot) && m.other && topOf(d, m.other));
   return (
-    <>
-      <PanelHead title="Rounded corners" text="Soften the open corners of your worktops." />
-      <div className="space-y-2.5">
-        {tops
-          .filter((t) => openCorners(t) > 0)
-          .map((t) => {
-            const n = openCorners(t);
-            return (
-              <Toggle
-                key={t.id}
-                title={TOP_NAME[t.id]}
-                detail={`${n} ${n === 1 ? "corner" : "corners"} · ${pounds(n * FEES.roundedCorner)}`}
-                on={round.tops.includes(t.id)}
-                onChange={(on) => set((x) => ({ ...x, rounded: { ...x.rounded, tops: on ? [...x.rounded.tops, t.id] : x.rounded.tops.filter((y) => y !== t.id) } }))}
-              />
+    <Panel
+      id="joints"
+      costs={[
+        ["Butt joint per side", FEES.joint.standard],
+        ["Cookie dowels per side", FEES.joint.cookie],
+        ["Butt joints + Cookie dowels", FEES.joint.combo],
+      ]}
+    >
+      <Tip>It is important to add this to the other worktop that you wish to join together.</Tip>
+      <div>
+        <label htmlFor={id} className="mb-1.5 block">
+          Select type of joint
+        </label>
+        <select id={id} value={f.type ?? ""} onChange={(e) => patch({ type: (e.target.value || null) as JointType | null })} className="h-12 w-full rounded-lg border border-line-2 bg-white px-3 text-base outline-leaf">
+          <option value="" disabled>
+            Choose type of joint
+          </option>
+          {(Object.keys(JOINT_NAME) as JointType[]).map((k) => (
+            <option key={k} value={k}>
+              {JOINT_NAME[k]}
+            </option>
+          ))}
+        </select>
+      </div>
+      {f.type && (
+        <Group title="Select sides for cut outs">
+          <SpotPicker label="Select sides for cut outs" spots={SPOTS.map((s) => ({ id: s, name: SPOT_NAME[s], ...SPOT_AT(s) }))} value={f.spots} onToggle={(s) => patch({ spots: flip(f.spots, s) })} />
+          {!f.spots.length && <p className="text-ink-2">Select at least one side above.</p>}
+          {others.map(({ other }) => {
+            const o = topOf(d, other!)!;
+            const back = meets(o).find((m) => m.other === t.id)!.spot;
+            const has = d.features[o.id].joints;
+            const done = has?.type === f.type && has.spots.includes(back);
+            return done ? (
+              <Note key={o.id} icon="check">
+                {TOP_NAME[o.id]} has the matching joint.
+              </Note>
+            ) : (
+              <More key={o.id} onClick={() => set((x) => withFeature(x, o.id, "joints", { note: has?.note ?? "", type: f.type, spots: [...new Set([...(has?.spots ?? []), back])] }))}>
+                Add the matching joint to {TOP_NAME[o.id]}
+              </More>
             );
           })}
+        </Group>
+      )}
+    </Panel>
+  );
+}
+
+function IrregularPanel() {
+  const { t, f, patch, wrong, bad } = useFeature("irregular");
+  const name = useId();
+  if (!f) return null;
+  const change = (id: number, p: Partial<Irregular>) => patch({ items: f.items.map((c) => (c.id === id ? { ...c, ...p } : c)) });
+  return (
+    <Panel id="irregular" cost={FEES.irregular} unit="per cut">
+      {f.items.map((c, i) => (
+        <Item key={c.id} title={`Cut-out ${i + 1}`} onRemove={f.items.length > 1 ? () => patch({ items: f.items.filter((x) => x.id !== c.id) }) : undefined}>
+          <Later what="irregular cut" on={c.later} onChange={(later) => change(c.id, { later })} />
+          {!c.later && (
+            <>
+              <p>Shape of the cut out</p>
+              <Picks
+                name={`${name}${c.id}`}
+                options={[
+                  { value: "rectangle", label: "Rectangle" },
+                  { value: "circle", label: "Circle" },
+                ]}
+                value={c.shape}
+                onChange={(shape) => change(c.id, { shape })}
+              />
+              <Fields>
+                <Field label="Position from the left" value={c.left} bad={bad("left", c.id)} onChange={(left) => change(c.id, { left })} />
+                <Field label="Position from the back" value={c.back} bad={bad("back", c.id)} onChange={(back) => change(c.id, { back })} />
+                {c.shape === "circle" ? (
+                  <Field label="Radius of the cut-out" value={c.r} bad={bad("radius", c.id)} onChange={(r) => change(c.id, { r })} hint={`Minimum ${IRREGULAR_MIN}mm`} />
+                ) : (
+                  <>
+                    <Field label="Length of the cut" value={c.w} bad={bad("w", c.id)} onChange={(w) => change(c.id, { w })} hint={`Minimum ${IRREGULAR_MIN}mm`} />
+                    <Field label="Width of the cut" value={c.d} bad={bad("d", c.id)} onChange={(v) => change(c.id, { d: v })} hint={`Minimum ${IRREGULAR_MIN}mm`} />
+                  </>
+                )}
+              </Fields>
+              {c.shape === "circle" && <p className="text-[13px] text-ink-2">Measure to the middle of the circle.</p>}
+            </>
+          )}
+          <Mine wrong={wrong} id={c.id} />
+        </Item>
+      ))}
+      <More off={f.items.length >= MOST} onClick={() => patch({ items: [...f.items, newCut(t, f.items)] })}>
+        Add another cut-out
+      </More>
+    </Panel>
+  );
+}
+
+const ENDS_OF: Record<Side, Corner[]> = { back: ["back-left", "back-right"], face: ["face-left", "face-right"], left: ["back-left", "face-left"], right: ["back-right", "face-right"] };
+
+function AngledPanel() {
+  const { f, patch, wrong, bad } = useFeature("angled");
+  const id = useId();
+  if (!f) return null;
+  const change = (n: number, p: Partial<Angle>) => patch({ items: f.items.map((a) => (a.id === n ? { ...a, ...p } : a)) });
+  return (
+    <Panel id="angled" cost={FEES.angled} unit="per cut">
+      {f.items.map((a, i) => (
+        <Item key={a.id} title={`Angle cut ${i + 1}`} onRemove={f.items.length > 1 ? () => patch({ items: f.items.filter((x) => x.id !== a.id) }) : undefined}>
+          <Later what="my angled cut" on={a.later} onChange={(later) => change(a.id, { later })} />
+          {!a.later && (
+            <>
+              <p>Select worktop edge</p>
+              <SidePicker label="Select worktop edge" sides={SIDES.map((s) => ({ id: s, name: SIDE_NAME[s] }))} value={a.edge ? [a.edge] : []} onToggle={(edge) => change(a.id, a.edge === edge ? { edge: null, corner: null } : { edge, corner: ENDS_OF[edge][0] })} />
+              <div>
+                <label htmlFor={`${id}${a.id}`} className="mb-1.5 block">
+                  Fixed corner
+                </label>
+                <select id={`${id}${a.id}`} disabled={!a.edge} value={a.corner ?? ""} onChange={(e) => change(a.id, { corner: e.target.value as Corner })} className="h-12 w-full rounded-lg border border-line-2 bg-white px-3 text-base outline-leaf disabled:bg-fill disabled:text-ink-3">
+                  {!a.edge && <option value="">Select an edge for options</option>}
+                  {a.edge &&
+                    ENDS_OF[a.edge].map((c) => (
+                      <option key={c} value={c}>
+                        {CORNER_NAME[c]}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <Field label="Depth of Angle cut" value={a.depth} bad={bad("depth", a.id)} onChange={(depth) => change(a.id, { depth })} hint="Minimum 1mm" />
+            </>
+          )}
+          <Mine wrong={wrong} id={a.id} />
+        </Item>
+      ))}
+      <More off={f.items.length >= MOST} onClick={() => patch({ items: [...f.items, newAngle(f.items)] })}>
+        Add another cut
+      </More>
+    </Panel>
+  );
+}
+
+function UpstandsPanel() {
+  const d = useStore((s) => s.design);
+  const set = useStore((s) => s.set);
+  const close = useStore((s) => s.close);
+  const n = upstandLengths(d);
+  return (
+    <>
+      <div>
+        <LinkButton onClick={() => close(false)} className="mb-2">
+          <Icon name="back" size={18} /> Custom Tools
+        </LinkButton>
+        <Heading title="Upstands" text="A low strip of matching wood that covers the gap at the wall." />
       </div>
-      <Fields>
-        <Field label="Radius" value={round.radius} max={300} onChange={(r) => set((x) => ({ ...x, rounded: { ...x.rounded, radius: Math.max(1, r) } }))} />
-        <div className="flex-1" />
-      </Fields>
+      <Toggle title="Add upstands along every wall" detail={`80mm high · ${n} × 3M · ${pounds(n * FEES.upstand3m)}`} on={d.upstands} onChange={(upstands) => set((x) => ({ ...x, upstands }))} />
+      <Note>They come in 3M lengths, for your fitter to trim.</Note>
     </>
   );
 }
+
+const PANELS: Record<FeatureId, () => ReactNode> = {
+  cut: CutPanel,
+  edge: EdgePanel,
+  oil: OilPanel,
+  bar: BarPanel,
+  ellipse: EllipsePanel,
+  radius: RadiusPanel,
+  hob: HobPanel,
+  sink: SinkPanel,
+  holes: HolesPanel,
+  joints: JointsPanel,
+  irregular: IrregularPanel,
+  angled: AngledPanel,
+};
 
 export function FeaturesStep() {
   const panel = useStore((s) => s.panel);
-  if (panel === "sink" || panel === "hob") return <CutoutPanel key={panel} what={panel} />;
-  if (panel?.startsWith("hole-")) return <HolePanel key={panel} id={Number(panel.slice(5))} />;
-  if (panel === "joint" || panel === "upstands" || panel === "edge" || panel === "oil" || panel === "rounded") return <SimplePanels panel={panel} />;
-  return <FeatureList />;
+  if (!panel) return <FeatureList />;
+  if (panel === "upstands") return <UpstandsPanel />;
+  const Show = PANELS[panel];
+  return <Show key={panel} />;
 }
+

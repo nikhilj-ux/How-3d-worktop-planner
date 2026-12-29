@@ -1,0 +1,46 @@
+# Features on the live builder
+
+Read from https://builder.houseofworktops.co.uk on 29 December 2026, with Prime Oak, 2M x 1240 x 40mm.
+**The prototype copies these names, fields, options, limits and prices.** If live changes, change this
+page, `prototype/src/lib/features.ts` and `prototype/src/lib/catalogue.ts` together.
+
+Every feature belongs to one worktop. Every panel ends with an optional comment, "Adds to your total",
+Cancel, and Add feature to worktop. "Later" means the panel has "I'll confirm my ... measurements later",
+which hides the size and position boxes.
+
+| Tool | Fields | Limits | Price |
+| --- | --- | --- | --- |
+| Cut to size | Length, Width. Then: receive the offcut? As it is, or custom sizes | 4mm blade loss, ±2mm | First cut on each worktop £17.95, then £12.50. Custom offcuts £12.50 a cut |
+| Edge profile | One of six profiles. Back, Face, Left, Right | | £9.50 per metre of each side |
+| Oiling | 3-Coat, or SmoothGuard 5X | | £25.20 or £36.00 per metre of length, whatever the width |
+| Steel reinforcement (T-bar) | 1, 2 or 3 brackets | | £65, £95, £115 |
+| Ellipse ends | Left, Right. Later. Depth | 100mm to half the width. Not with a radius corner on the same end | £59.50 per end |
+| Radius corners | Back Left, Back Right, Face Left, Face Right. Later. Same radius or per corner: 20, 30, 40, 60, 70, 80, 100, 120, 140 or custom | 5mm to half the width | £25.00 per corner |
+| Hob cutout | Later. Position from the left, Position from the back, Length, Width | See below | £65.00 |
+| Sink cutout | From the collection (type, series, model) or my own (type). Later. Length, Width, Position from the left, Position from the back, Radius of the cut-out corner. Addons | See below | £65.00, plus the sink |
+| Tap/cable holes | For each hole: later, Position of centre from left, from back, Diameter | Centre 10mm from an edge, hole inside the worktop, 20 to 100mm across | £16.00 each |
+| Butt joints | Butt joint, Cookie dowels, or both. Eight places around the edge | Add it to both worktops | £37, £30 or £58 per place |
+| Irregular/scribe cuts | For each cut: later, Rectangle or Circle, Position from the left, from the back, then Length and Width, or Radius | 22mm or more | £48.00 per cut |
+| Angled cuts | For each cut: later, worktop edge, Fixed corner, Depth | 1mm or more | £45.00 per cut |
+
+## Sinks and hobs
+
+- 100mm from the left and right ends, 50mm from the back and front. At least 50 × 50mm.
+- Overmount sinks have no corner radius box. Belfast sinks have no position from the back: it is worked
+  out from the sink's width. Your own sink's corner radius is 5mm or more. Collection sinks are set at 15mm.
+- Addons: Tap Hole £13.50 (centred, or placed, 35mm is usual), Drainage Grooves Left and Right £31.50
+  each, 350 or 400mm long, ending 100mm from the end of the worktop.
+- Collection: Micro (ME400 £100, ME450 £110, ME500 £125), Undermount (D400 £80, D450 £90, D500 £100),
+  Line (LN1000.500.15 £130, LN1000.500 £120, LN860.500 £95, each left or right). Undermount and Belfast
+  offer Micro and Undermount. Overmount offers Micro and Line.
+
+## Where the prototype differs, on purpose
+
+- UK spelling throughout: millimetres and centre. Live mixes these with millimeters and center.
+- Fields start with sensible numbers, not 0, so the hob or sink shows up in 3D straight away.
+- It also checks things live cannot know: 50mm from a corner or in-line joint, and 50mm between cut-outs.
+- Butt joints: it picks the side that meets the next worktop, and offers to add the matching joint.
+- Edge profile, oiling and T-bar can be copied to every worktop.
+- The shortest worktop is 300mm. Live allows 20mm.
+- Upstands are extra. Live does not have them.
+- The "See how it works" guides are missing.

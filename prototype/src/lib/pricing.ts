@@ -1,6 +1,7 @@
-import { BOARDS, FEES, mm, type Board, type Thickness } from "./catalogue";
-import { TOP_NAME, SINK_FIT, type Design, type TopId } from "./design";
-import { allowance, corners, layout, type Top } from "./layout";
+import { BOARDS, FEES, sizeName, type Board, type Thickness } from "./catalogue";
+import { TOP_NAME, type Design, type FeatureId, type TopId } from "./design";
+import { CORNER_NAME, CORNERS, EDGE, FIT_NAME, JOINT_NAME, modelOf, OIL_NAME, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL } from "./features";
+import { allowance, layout, type Top } from "./layout";
 
 const BLADE = 4;
 const MIN_PIECE = 300;
@@ -8,7 +9,8 @@ const MIN_PIECE = 300;
 export interface Piece {
   length: number;
   board: Board;
-  cut: boolean;
+  /** How many cuts it takes: none, one, or two when both sides are cut. */
+  cuts: number;
 }
 export interface Offcut {
   length: number;
@@ -20,8 +22,10 @@ export type TopPlan =
 
 export const stock = (t: Thickness) => BOARDS.filter((b) => b.inStock && b.thickness === t);
 
+const cutsFor = (b: Board, length: number, depth: number) => (b.length !== length ? 1 : 0) + (b.width !== depth ? 1 : 0);
+
 function bestBoard(length: number, depth: number, t: Thickness): Board | null {
-  const cost = (b: Board) => b.price + (b.length === length && b.width === depth ? 0 : FEES.nextCut);
+  const cost = (b: Board) => b.price + cutsFor(b, length, depth) * FEES.nextCut;
   const fits = stock(t).filter((b) => b.length >= length && b.width >= depth);
   return fits.sort((a, b) => cost(a) - cost(b) || a.length * a.width - b.length * b.width)[0] ?? null;
 }
@@ -36,7 +40,7 @@ export function planTop(length: number, depth: number, t: Thickness): TopPlan {
   if (!longest) return { ok: false, why: "too-deep", longest, deepest };
   const piece = (len: number): Piece | null => {
     const board = bestBoard(len, depth, t);
-    return board && { length: len, board, cut: board.length !== len || board.width !== depth };
+    return board && { length: len, board, cuts: cutsFor(board, len, depth) };
   };
   const done = (pieces: Piece[]): TopPlan => ({
     ok: true,
@@ -60,14 +64,17 @@ export function planTop(length: number, depth: number, t: Thickness): TopPlan {
     const rest = length - first;
     if (rest < MIN_PIECE || rest > longest) continue;
     const pieces = [piece(first)!, piece(rest)!];
-    const cost = pieces.reduce((a, p) => a + p.board.price + (p.cut ? FEES.nextCut : 0), 0);
+    const cost = pieces.reduce((a, p) => a + p.board.price + p.cuts * FEES.nextCut, 0);
     if (!best || cost < best.cost) best = { pieces, cost };
   }
   return best ? done(best.pieces) : { ok: false, why: "too-long", longest, deepest };
 }
 
 export interface Line {
+  /** The feature it came from, so it can be edited. */
+  id?: FeatureId;
   label: string;
+  detail?: string;
   price: number;
 }
 export interface Group {
@@ -82,20 +89,9 @@ export interface Quote {
   groups: Group[];
   total: number;
   boards: number;
-  offcuts: Offcut[];
+  offcuts: (Offcut & { top: TopId })[];
   plans: Partial<Record<TopId, TopPlan>>;
 }
-
-/** Edges you can see and touch, in millimetres. */
-export function openEdge(t: Top): number {
-  const front = t.length - t.metLeft - t.metRight;
-  if (t.id === "I") return 2 * (t.length + t.depth);
-  return front + (t.leftEnd === "open" ? t.depth : 0) + (t.rightEnd === "open" ? t.depth : 0);
-}
-
-/** Front corners that can be rounded. */
-export const openCorners = (t: Top) =>
-  t.id === "I" ? 4 : (t.leftEnd === "open" ? 1 : 0) + (t.rightEnd === "open" ? 1 : 0);
 
 export function upstandLengths(d: Design): number {
   const runs = layout(d)
@@ -104,70 +100,147 @@ export function upstandLengths(d: Design): number {
   return runs.reduce((a, r) => a + Math.ceil(r / 3000), 0);
 }
 
+/** What the customer sees for one feature, worded as on the live builder. Null when it is not chosen. */
+export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.length, t.depth, d.thickness)): Line | null {
+  const f = d.features[t.id];
+  const line = (price: number, detail: string, note = ""): Line => ({ id, label: TOOL[id].title, price, detail: note.trim() ? `${detail} | Comment: ${note.trim()}` : detail });
+  const at = (x: { left: number; back: number }) => `Position: ${x.left}mm from left, ${x.back}mm from back`;
+  switch (id) {
+    case "cut": {
+      const cuts = plan.ok ? plan.pieces.reduce((a, p) => a + p.cuts, 0) : 0;
+      if (!plan.ok || !cuts) return null;
+      const keep = f.cut?.keep ? f.cut : null;
+      const custom = keep?.custom ?? [];
+      const offcut = !keep ? "" : custom.length ? ` | Offcut: ${custom.map((o) => `${o.length} × ${o.width}mm`).join(", ")}` : " | Offcut: Receive as it is";
+      return line(FEES.firstCut + (cuts - 1 + custom.length) * FEES.nextCut, plan.pieces.filter((p) => p.cuts).map((p) => `${p.length} × ${t.depth}mm`).join(", ") + offcut, f.cut?.note);
+    }
+    case "edge": {
+      if (!f.edge?.profile || !f.edge.sides.length) return null;
+      const run = f.edge.sides.reduce((a, s) => a + (s === "back" || s === "face" ? t.length : t.depth), 0);
+      const sides = SIDES.filter((s) => f.edge!.sides.includes(s)).map((s) => SIDE_NAME[s]);
+      return line(Math.round((run / 1000) * FEES.edgePerMetre), `${EDGE[f.edge.profile].name} · Sides: ${sides.join(", ")}`, f.edge.note);
+    }
+    case "oil":
+      return f.oil?.coats ? line(Math.round((t.length / 1000) * FEES.oil[f.oil.coats]), OIL_NAME[f.oil.coats], f.oil.note) : null;
+    case "bar":
+      return f.bar?.brackets ? line(FEES.bars[f.bar.brackets], `No. of brackets: ${f.bar.brackets}`, f.bar.note) : null;
+    case "ellipse": {
+      const e = f.ellipse;
+      if (!e?.ends.length) return null;
+      const ends = (["left", "right"] as const).filter((x) => e.ends.includes(x)).map((x) => SIDE_NAME[x]).join(", ");
+      return line(e.ends.length * FEES.ellipseEnd, `${e.later ? "Measurements to be confirmed before fabrication" : `Size: ${e.depth}mm depth`} | Position: ${ends}`, e.note);
+    }
+    case "radius": {
+      const r = f.radius;
+      if (!r?.corners.length) return null;
+      const each = CORNERS.filter((c) => r.corners.includes(c)).map((c) =>
+        r.later ? `Position: ${CORNER_NAME[c]}` : `Size: ${r.r[c] === undefined ? "to choose" : `R${r.r[c]}mm`} | Position: ${CORNER_NAME[c]}`,
+      );
+      return line(r.corners.length * FEES.radiusCorner, (r.later ? "Measurements to be confirmed before fabrication\n" : "") + each.join("\n"), r.note);
+    }
+    case "hob":
+      if (!f.hob) return null;
+      return line(FEES.hobCutout, f.hob.later ? "Hob cut measurements to be confirmed before fabrication" : `Size: ${f.hob.w} × ${f.hob.d}mm | ${at(f.hob)}`, f.hob.note);
+    case "sink": {
+      const s = f.sink;
+      if (!s) return null;
+      const model = s.own ? null : modelOf(s.series, s.model);
+      const extras: string[] = [];
+      let price: number = FEES.sinkCutout + (model?.price ?? 0);
+      if (s.fit && (s.own || model)) {
+        if (s.tap) {
+          price += FEES.sinkTap;
+          extras.push(s.tap.later ? "Tap hole (to be confirmed)" : `Tap hole (${s.tap.dia}mm, ${s.tap.center ? "centred on sink" : `${s.tap.left}mm from left, ${s.tap.back}mm from back`})`);
+        }
+        if (s.grooveLeft) extras.push(`Drainage groove left: ${s.grooveLeft}mm`);
+        if (s.grooveRight) extras.push(`Drainage groove right: ${s.grooveRight}mm`);
+        price += ((s.grooveLeft ? 1 : 0) + (s.grooveRight ? 1 : 0)) * FEES.groove;
+      }
+      const parts = [
+        s.fit && `Type: ${FIT_NAME[s.fit]}`,
+        model && `Model: ${model.name}`,
+        ...(s.later
+          ? ["Sink cut measurements to be confirmed before fabrication"]
+          : [
+              `Size: ${s.w} × ${s.d}${model ? ` × ${model.h}` : ""}mm`,
+              at(s.fit === "belfast" ? { left: s.left, back: t.depth - s.d } : s),
+              s.fit !== "over" && `Corner radius: R${s.radius}mm`,
+            ]),
+        extras.length && `Addons: ${extras.join(", ")}`,
+      ];
+      return line(price, parts.filter(Boolean).join(" | "), s.note);
+    }
+    case "holes":
+      if (!f.holes?.items.length) return null;
+      return line(
+        f.holes.items.length * FEES.hole,
+        f.holes.items.map((h, i) => `Type: Hole ${i + 1} | ${h.later ? "Measurements to be confirmed before fabrication" : `Diameter: ${h.dia}mm | ${at(h)}`}`).join("\n"),
+        f.holes.note,
+      );
+    case "joints":
+      if (!f.joints?.type || !f.joints.spots.length) return null;
+      return line(
+        f.joints.spots.length * FEES.joint[f.joints.type],
+        `Type: ${JOINT_NAME[f.joints.type]} | Position: ${SPOTS.filter((x) => f.joints!.spots.includes(x)).map((x) => SPOT_NAME[x]).join(", ")}`,
+        f.joints.note,
+      );
+    case "irregular":
+      if (!f.irregular?.items.length) return null;
+      return line(
+        f.irregular.items.length * FEES.irregular,
+        f.irregular.items
+          .map((c) => (c.later ? "Measurements to be confirmed before fabrication" : c.shape === "circle" ? `Type: Circle | Radius: ${c.r}mm | ${at(c)}` : `Type: Rectangle | Size: ${c.w} × ${c.d}mm | ${at(c)}`))
+          .join("\n"),
+        f.irregular.note,
+      );
+    case "angled":
+      if (!f.angled?.items.length) return null;
+      return line(
+        f.angled.items.length * FEES.angled,
+        f.angled.items.map((a) => (a.later ? "Measurements to be confirmed before fabrication" : `Size: ${a.depth}mm taper | Position: ${a.corner ? CORNER_NAME[a.corner] : "to choose"}`)).join("\n"),
+        f.angled.note,
+      );
+  }
+}
+
+const ORDER: FeatureId[] = ["cut", "edge", "oil", "bar", "ellipse", "radius", "hob", "sink", "holes", "joints", "irregular", "angled"];
+
 export function quote(d: Design): Quote {
-  const { tops } = layout(d);
   const groups: Group[] = [];
   const plans: Quote["plans"] = {};
-  const offcuts: Offcut[] = [];
-  let cuts = 0;
+  const offcuts: Quote["offcuts"] = [];
   let boards = 0;
 
-  for (const t of tops) {
+  for (const t of layout(d).tops) {
     const plan = planTop(t.length, t.depth, d.thickness);
     plans[t.id] = plan;
     const lines: Line[] = [];
     if (plan.ok) {
       boards += plan.boards;
-      offcuts.push(...plan.offcuts);
-      let fee = 0;
-      for (const p of plan.pieces) if (p.cut) fee += cuts++ === 0 ? FEES.firstCut : FEES.nextCut;
-      if (fee) lines.push({ label: "Cut to size", price: fee });
-      if (plan.pieces.length > 1) lines.push({ label: "Joint, to make one long worktop", price: FEES.joint });
+      offcuts.push(...plan.offcuts.map((o) => ({ ...o, top: t.id })));
+      if (plan.pieces.length > 1) lines.push({ label: TOOL.joints.title, detail: "Type: Butt joint | To make one long worktop", price: FEES.joint.standard * 2 });
     }
-    if (d.sink?.top === t.id) {
-      lines.push({ label: `Sink cut-out, ${SINK_FIT[d.sink.fit].label.toLowerCase()}`, price: FEES.sinkCutout });
-      if (d.sink.tap) lines.push({ label: "Tap hole, 35 mm", price: FEES.hole });
-    }
-    if (d.hob?.top === t.id) lines.push({ label: "Hob cut-out", price: FEES.hobCutout });
-    for (const h of d.holes)
-      if (h.top === t.id) lines.push({ label: `${h.use === "tap" ? "Tap" : "Cable"} hole, ${h.dia} mm`, price: FEES.hole });
-    if (d.rounded.tops.includes(t.id) && openCorners(t)) {
-      const n = openCorners(t);
-      lines.push({ label: `${n} rounded ${n === 1 ? "corner" : "corners"}, ${d.rounded.radius} mm`, price: n * FEES.roundedCorner });
+    for (const id of ORDER) {
+      const l = featureLine(d, t, id, plan);
+      if (l) lines.push(l);
     }
     groups.push({
       id: t.id,
       title: TOP_NAME[t.id],
       price: plan.ok ? plan.boards : null,
-      size: `${mm(t.length)} × ${mm(t.depth)} mm`,
+      size: plan.ok ? plan.pieces.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ") : undefined,
       lines,
     });
   }
-
-  const finish: Line[] = [];
-  const n = corners(d.shape);
-  if (d.cornerJoint && n) finish.push({ label: n === 1 ? "Corner joint, A to B" : "2 corner joints", price: n * FEES.joint });
   if (d.upstands) {
     const k = upstandLengths(d);
-    finish.push({ label: `Upstands, ${k} × 3 m`, price: k * FEES.upstand3m });
+    groups.push({ id: "finish", title: "Whole kitchen", price: null, lines: [{ label: "Upstands", detail: `80mm high | ${k} × 3M`, price: k * FEES.upstand3m }] });
   }
-  if (d.edge !== "square") {
-    const m = tops.reduce((a, t) => a + openEdge(t), 0) / 1000;
-    finish.push({ label: `Edge profile, ${EDGE_LABEL[d.edge].toLowerCase()}, ${m.toFixed(1)} m`, price: Math.round(m * FEES.edgePerMetre) });
-  }
-  if (d.oil) {
-    const m = tops.reduce((a, t) => a + t.length, 0) / 1000;
-    finish.push({ label: "3-coat oiling", price: Math.round(m * FEES.oilPerMetre) });
-  }
-  if (d.offcutPieces && offcuts.length) finish.push({ label: "Chopping boards from your offcut", price: FEES.offcutPiece });
-  if (finish.length) groups.push({ id: "finish", title: "Finishing", price: null, lines: finish });
 
   const total = groups.reduce((a, g) => a + (g.price ?? 0) + g.lines.reduce((b, l) => b + l.price, 0), 0);
   offcuts.sort((a, b) => b.length * b.width - a.length * a.width);
   return { groups, total, boards, offcuts, plans };
 }
-
-export const EDGE_LABEL = { square: "Square", pencil: "Pencil round, 3 mm", round: "Rounded, 6 mm" } as const;
 
 export interface Saving {
   top: TopId;

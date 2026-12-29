@@ -9,6 +9,8 @@ export interface Board {
   width: number;
   thickness: Thickness;
   price: number;
+  /** The crossed-out price, when it is on offer. */
+  was?: number;
   inStock: boolean;
 }
 
@@ -41,11 +43,11 @@ export const BOARDS: Board[] = [
   row(1500, 720, 27, 190, false),
   row(1500, 620, 27, 150, false),
   row(4000, 720, 40, 540),
-  row(4000, 620, 40, 394.25),
+  { ...row(4000, 620, 40, 394.25), was: 41500 },
   row(3000, 1240, 40, 750),
   row(3000, 930, 40, 460.4),
   row(3000, 720, 40, 340),
-  row(3000, 620, 40, 261.25),
+  { ...row(3000, 620, 40, 261.25), was: 27500 },
   row(2000, 1240, 40, 500),
   row(2000, 930, 40, 316.2),
   row(2000, 720, 40, 245),
@@ -57,23 +59,36 @@ export const BOARDS: Board[] = [
   row(1000, 620, 40, 130),
 ];
 
+/** Read from the live builder on 29 Dec 2026. */
 export const FEES = {
+  /** The first cut on each worktop, then every further cut on the same one. */
   firstCut: 1795,
   nextCut: 1250,
-  sinkCutout: 6500,
-  hobCutout: 6500,
-  hole: 1600,
-  /** Two sides at £37. To be confirmed by the workshop. */
-  joint: 7400,
-  upstand3m: 4500,
   edgePerMetre: 950,
-  roundedCorner: 2500,
-  /** 3-coat oiling, read from the current builder for a 620 mm deep worktop. */
-  oilPerMetre: 2520,
-  offcutPiece: 1250,
+  oil: { 3: 2520, 5: 3600 },
+  oilWas: { 3: 2800, 5: 4000 },
+  bars: { 1: 6500, 2: 9500, 3: 11500 },
+  ellipseEnd: 5950,
+  radiusCorner: 2500,
+  hobCutout: 6500,
+  sinkCutout: 6500,
+  sinkTap: 1350,
+  sinkTapWas: 1500,
+  groove: 3150,
+  grooveWas: 3500,
+  hole: 1600,
+  /** For one side. A joint has two. */
+  joint: { standard: 3700, cookie: 3000, combo: 5800 },
+  irregular: 4800,
+  angled: 4500,
+  /** Not on the live builder. */
+  upstand3m: 4500,
 } as const;
 
 export const pounds = (pence: number) =>
   "£" + (pence / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const mm = (n: number) => Math.round(n).toLocaleString("en-GB");
+
+/** A size the way the shop writes it: 3M x 620 x 40mm */
+export const sizeName = (length: number, width: number, thickness: number) => `${length / 1000}M x ${width} x ${thickness}mm`;
