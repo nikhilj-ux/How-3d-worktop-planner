@@ -106,17 +106,18 @@ export function FeaturePins({ design, layout, found }: { design: Design; layout:
   for (const t of layout.tops.filter((x) => !small || x.id === active)) {
     const f = design.features[t.id];
     const kind = (k: string, item?: number) => (found.some((i) => i.top === t.id && i.target === k && (item === undefined || i.item === item)) ? "bad" : "pin");
-    const pin = (key: string, k: "bad" | "pin", u: number, v: number, up: number, text: string) => out.push(<Label key={t.id + key} kind={k} at={point(t, u, v, y + up)} text={text} />);
+    const pin = (key: string, k: "bad" | "pin", u: number, v: number, up: number, text: string, group?: { key: string; name: string; n?: number }) =>
+      out.push(<Label key={t.id + key} kind={k} at={point(t, u, v, y + up)} text={text} move="up" group={group} />);
     for (const k of ["sink", "hob"] as const) {
       const c = boxOf(design, t, k);
       if (c) pin(k, kind(k), c.left + c.w / 2, t.depth - c.back - c.d / 2, k === "sink" ? 0.02 : 0.16, `${k === "sink" ? "Sink" : "Hob"}${f[k]!.later ? ", to confirm" : ""}`);
     }
-    f.holes?.items.forEach((h, i) => pin(`h${h.id}`, kind("holes", h.id), h.left, t.depth - h.back, 0.12, `Hole ${i + 1}`));
-    f.irregular?.items.forEach((c, i) => pin(`c${c.id}`, kind("irregular", c.id), c.shape === "circle" ? c.left : c.left + c.w / 2, t.depth - (c.shape === "circle" ? c.back : c.back + c.d / 2), 0.1, `Cut-out ${i + 1}`));
+    f.holes?.items.forEach((h, i) => pin(`h${h.id}`, kind("holes", h.id), h.left, t.depth - h.back, 0.12, `Hole ${i + 1}`, { key: `${t.id}-holes`, name: "Hole", n: i + 1 }));
+    f.irregular?.items.forEach((c, i) => pin(`c${c.id}`, kind("irregular", c.id), c.shape === "circle" ? c.left : c.left + c.w / 2, t.depth - (c.shape === "circle" ? c.back : c.back + c.d / 2), 0.1, `Cut-out ${i + 1}`, { key: `${t.id}-cuts`, name: "Cut-out", n: i + 1 }));
     if (f.joints?.type)
       for (const s of f.joints.spots) {
         const at = SPOT_PLACE(t, s);
-        pin(`j${s}`, "pin", at.u, at.v, 0.14, "Joint");
+        pin(`j${s}`, "pin", at.u, at.v, 0.14, "Joint", { key: "joints", name: "Joint" });
       }
   }
   return <>{out}</>;
@@ -162,27 +163,35 @@ export function PlacingMarks({ design, layout, found }: { design: Design; layout
       </>
     );
   }
-  if (panel === "holes")
-    return f.holes?.items
-      .filter((h) => !h.later)
-      .map((h) => {
-        const bad = wrong.some((i) => i.item === h.id);
-        const v = t.depth - h.back;
-        return (
-          <group key={h.id}>
-            <Dim a={point(t, h.left, v, y)} b={point(t, 0, v, y)} label={unit(h.left)} bad={bad} t={beside(h.left)} />
-            <Label kind={bad ? "bad" : "dim"} at={point(t, h.left, v - 170, y)} text={`${mm(h.back)}mm from the back`} />
-          </group>
-        );
-      });
-  if (panel === "irregular")
-    return f.irregular?.items
-      .filter((c) => !c.later)
-      .map((c) => {
-        const circle = c.shape === "circle";
-        const v = t.depth - (circle ? c.back : c.back + c.d / 2);
-        return <Dim key={c.id} a={point(t, c.left, v, y)} b={point(t, 0, v, y)} label={unit(c.left)} bad={wrong.some((i) => i.item === c.id)} t={beside(c.left)} />;
-      });
+  if (panel === "holes") {
+    const many = (f.holes?.items.length ?? 0) > 1;
+    return f.holes?.items.map((h, i) => {
+      if (h.later) return null;
+      const bad = wrong.some((w) => w.item === h.id);
+      const v = t.depth - h.back;
+      return (
+        <group key={h.id}>
+          <Dim a={point(t, h.left, v, y)} b={point(t, 0, v, y)} label={many ? undefined : unit(h.left)} bad={bad} t={beside(h.left)} />
+          <Label kind={bad ? "bad" : "dim"} at={point(t, h.left, v - 170, y)} text={many ? `Hole ${i + 1}: ${h.left}mm from left, ${h.back}mm from back` : `${mm(h.back)}mm from the back`} move="down" />
+        </group>
+      );
+    });
+  }
+  if (panel === "irregular") {
+    const many = (f.irregular?.items.length ?? 0) > 1;
+    return f.irregular?.items.map((c, i) => {
+      if (c.later) return null;
+      const circle = c.shape === "circle";
+      const v = t.depth - (circle ? c.back : c.back + c.d / 2);
+      const bad = wrong.some((w) => w.item === c.id);
+      return (
+        <group key={c.id}>
+          <Dim a={point(t, c.left, v, y)} b={point(t, 0, v, y)} label={many ? undefined : unit(c.left)} bad={bad} t={beside(c.left)} />
+          {many && <Label kind={bad ? "bad" : "dim"} at={point(t, circle ? c.left : c.left + c.w / 2, v - 220, y)} text={`Cut-out ${i + 1}: ${c.left}mm from left, ${c.back}mm from back`} move="down" />}
+        </group>
+      );
+    });
+  }
   if (panel === "cut")
     return (
       <>
