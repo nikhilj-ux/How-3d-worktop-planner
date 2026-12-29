@@ -1,0 +1,50 @@
+# Decisions
+
+What has been agreed so far. If one changes, edit it here and say why.
+
+## Scope
+
+- **The worktop is the hero, not the room.** Units and walls are plain, and customers cannot change
+  them. They can hide them.
+- **Kitchen first.** Bathroom, Desk and Something else follow. All four are on the start screen.
+- **Kitchen shapes:** straight, L with a left corner, L with a right corner, U-shape and galley.
+  Then we ask about an island. A galley has no room for one.
+- **Extras:** upstands and splashbacks, yes. Cabinets, no.
+- **Who it is for:** homeowners, contractors and keen DIYers.
+- **Everything works on a phone.** 3D on top, options below. Anything you can drag, you can also type.
+- **UK wording throughout:** worktop, hob, tap, millimetres, inc. VAT.
+
+## Sizes
+
+- Customers type wall measurements **or** pick a stock size.
+- We tell them when a slightly smaller size saves money, and what offcut they will get.
+- Longer than one board: offer a joint, or shortening it to one piece.
+
+## Sinks, taps and hobs
+
+- Sinks House of Worktops sells get accurate models. "I have my own" resizes a general model.
+- Taps and hobs are general models.
+
+## Ordering
+
+- The review screen has Add to basket, Save and share, and Get a quote.
+- We send a drawing for the customer to approve before anything is cut.
+
+## Technology
+
+- Next.js, React and Tailwind, to match houseofworktops.co.uk.
+- React Three Fiber for the 3D. Worktops are drawn in code from their measurements, so they are always
+  the right size.
+- Rules and prices live in `prototype/src/lib`, apart from the 3D code, so they can be tested alone and
+  reused on a server.
+- A shared design travels after the `#` in its link, so it is never sent to a server.
+- **The cut-list calculator's API key must stay on a server.** Never put it in website code, Figma or
+  this repo.
+
+## Designs
+
+Figma file `zbV1jcJ4cTyUbtpWkI7Jca`, section "ikea room planner flow". Inside it:
+
+- **v1:** the seven kitchen screens, on desktop and phone
+- **v1 other routes:** bathroom, desk, something else, laminate and own sink
+- **v1 errors:** what happens when something does not fit

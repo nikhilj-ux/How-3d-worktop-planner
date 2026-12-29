@@ -1,0 +1,331 @@
+"use client";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Button, Icon, LinkButton } from "@/components/ui";
+import { pounds } from "@/lib/catalogue";
+import { layout } from "@/lib/layout";
+import { quote } from "@/lib/pricing";
+import { issues, needsJoin } from "@/lib/rules";
+import { fromLink, save, STEPS, toLink, useStore, type View } from "@/store";
+import { FallbackPlan } from "./FallbackPlan";
+import { FeaturesStep } from "./steps/Features";
+import { LayoutStep } from "./steps/Layout";
+import { MaterialStep } from "./steps/Material";
+import { MeasureStep } from "./steps/Measure";
+import { ReviewStep } from "./steps/Review";
+import { Start } from "./steps/Start";
+
+const Scene = dynamic(() => import("./scene/Scene"), {
+  ssr: false,
+  loading: () => <p className="grid h-full place-items-center text-ink-2">Loading your kitchen…</p>,
+});
+
+const query = "(max-width: 899px)";
+const useSmall = () =>
+  useSyncExternalStore(
+    (cb) => {
+      const m = matchMedia(query);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => matchMedia(query).matches,
+    () => false,
+  );
+
+let webgl: boolean | null = null;
+const hasWebGL = () => {
+  if (webgl === null) {
+    try {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      webgl = !!gl;
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch {
+      webgl = false;
+    }
+  }
+  return webgl;
+};
+const never = () => () => {};
+
+type DialogId = "save" | "basket" | "quote" | null;
+
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} onClose={onClose} aria-label={title} className="m-auto w-[min(440px,calc(100vw-32px))] rounded-xl p-6 text-ink backdrop:bg-black/40">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <h2 className="text-xl font-semibold">{title}</h2>
+        <button type="button" aria-label="Close" className="-m-2 grid size-11 place-items-center" onClick={() => ref.current?.close()}>
+          <Icon name="close" />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+
+function SaveDialog({ onClose }: { onClose: () => void }) {
+  const d = useStore((s) => s.design);
+  const [saved] = useState(() => save(d));
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const link = toLink(d);
+  return (
+    <Dialog title="Save and share" onClose={onClose}>
+      <p>{saved ? "Your design is saved in this browser. Open it again from the start screen." : "This browser will not let us save your design, so keep the link below."}</p>
+      <label className="mt-4 block font-semibold" htmlFor="share">
+        Link to this design
+      </label>
+      <input id="share" readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="mt-1.5 h-12 w-full rounded-lg border border-line-2 px-3 text-base text-ink-2" />
+      <Button
+        className="mt-3 w-full"
+        onClick={() =>
+          navigator.clipboard.writeText(link).then(
+            () => setCopied("yes"),
+            () => setCopied("no"),
+          )
+        }
+      >
+        {copied === "yes" ? "Copied" : "Copy link"}
+      </Button>
+      <p role="status" className="mt-3 text-ink-2">
+        {copied === "no" ? "We could not copy it. Select the link and copy it yourself." : "In this prototype the link only opens on this computer."}
+      </p>
+    </Dialog>
+  );
+}
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "3d", label: "3D" },
+  { id: "plan", label: "Plan" },
+  { id: "close", label: "Close-up" },
+];
+const float = "bg-white shadow-float";
+
+function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
+  const s = useStore();
+  const [lost, setLost] = useState(false);
+  if (no3d || lost)
+    return (
+      <div className="flex h-full flex-col p-4">
+        <p className="rounded-lg bg-white p-3">{lost ? "The 3D view stopped. Reload the page to bring it back." : "This browser cannot show 3D, so here is your plan. Everything else works."}</p>
+        <div className="min-h-0 flex-1">
+          <FallbackPlan />
+        </div>
+      </div>
+    );
+  return (
+    <>
+      <div className="absolute inset-0 touch-none">
+        <Scene onLost={() => setLost(true)} />
+      </div>
+      <div role="group" aria-label="View" className={`absolute top-3 left-1/2 z-10 flex -translate-x-1/2 rounded-lg p-1 md:top-6 ${float}`}>
+        {VIEWS.map((v) => (
+          <button key={v.id} type="button" aria-pressed={s.view === v.id} onClick={() => s.look(v.id)} className={`h-9 rounded-md px-3 text-sm font-semibold whitespace-nowrap md:h-10 md:px-4 ${s.view === v.id ? "bg-brand text-white" : "text-ink-2 hover:text-ink"}`}>
+            {v.label}
+          </button>
+        ))}
+      </div>
+      <div className="absolute top-3 left-3 z-10 flex gap-2 md:top-6 md:left-6">
+        <Round label="Undo" icon="undo" onClick={s.undo} off={!s.past.length} />
+        {!small && <Round label="Redo" icon="redo" onClick={s.redo} off={!s.future.length} />}
+      </div>
+      {small ? (
+        <div className="absolute top-3 right-3 z-10">
+          <Round label={s.showUnits ? "Hide units" : "Show units"} icon="eye" onClick={s.toggleUnits} on={!s.showUnits} />
+        </div>
+      ) : (
+        <>
+          <button type="button" aria-pressed={!s.showUnits} onClick={s.toggleUnits} className={`absolute bottom-6 left-6 z-10 flex h-11 items-center gap-2 rounded-lg px-4 font-semibold ${float}`}>
+            <Icon name="eye" /> {s.showUnits ? "Hide units" : "Show units"}
+          </button>
+          <div className="absolute right-6 bottom-6 z-10 flex gap-2">
+            <Round label="Zoom out" icon="minus" onClick={() => s.zoomBy(-1)} />
+            <Round label="Zoom in" icon="plus" onClick={() => s.zoomBy(1)} />
+            <Round label="Fit to screen" icon="fit" onClick={s.fit} />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function Round({ label, icon, onClick, off, on }: { label: string; icon: "undo" | "redo" | "plus" | "minus" | "fit" | "eye"; onClick: () => void; off?: boolean; on?: boolean }) {
+  return (
+    <button type="button" aria-label={label} title={label} disabled={off} onClick={onClick} className={`grid size-11 place-items-center rounded-lg disabled:text-line-2 ${on ? "bg-brand text-white shadow-float" : float}`}>
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+function useFooter(openBasket: () => void) {
+  const s = useStore();
+  const d = s.design;
+  const found = issues(d);
+  const total = pounds(quote(d).total);
+  const sizes = found.filter((i) => i.step === "measure");
+  const cuts = found.filter((i) => i.step === "features");
+  const joins = needsJoin(d);
+  const n = layout(d).tops.length;
+
+  if (s.step === "layout") return { note: "Your layout", big: `${n} ${n === 1 ? "worktop" : "worktops"}`, label: "Choose material", act: () => s.go("material") };
+  if (s.step === "material")
+    return sizes.length
+      ? { note: "Change the thickness to carry on", big: total, label: "Add measurements", off: true }
+      : { note: "Estimate for this layout, inc. VAT", big: total, label: "Add measurements", act: () => s.go("measure") };
+  if (s.step === "measure") {
+    if (sizes.length) return { note: "Fix the size to carry on", big: "", label: "Add features", off: true };
+    if (joins.length)
+      return { note: "Total with the joint, inc. VAT", big: total, label: "Join and carry on", act: () => { s.set((x) => ({ ...x, joinOk: [...new Set([...x.joinOk, ...joins.map((j) => j.top)])] })); s.go("features"); } };
+    return { note: "Total so far, inc. VAT", big: total, label: "Add features", act: () => s.go("features") };
+  }
+  if (s.step === "features") {
+    if (s.panel) {
+      const mine = cuts.filter((i) => i.target === s.panel);
+      const name = s.panel === "sink" || s.panel === "hob" ? s.panel : "hole";
+      if (mine.length) return { note: `This position does not work yet`, big: total, label: `Move the ${name}`, off: true };
+      return { note: "Total so far, inc. VAT", big: total, label: s.panel === "sink" || s.panel === "hob" || s.panel.startsWith("hole-") ? `Save the ${name}` : "Done", act: () => s.open(null) };
+    }
+    if (cuts.length) return { note: "One feature needs moving", big: total, label: "Show me", act: () => s.open(cuts[0].target ?? null) };
+    return { note: "Total so far, inc. VAT", big: total, label: "Review", act: () => s.go("review") };
+  }
+  if (found.length || joins.length)
+    return { note: "Something needs fixing first", big: total, label: "Show me", act: () => { if (sizes.length || joins.length) s.go("measure"); else { s.go("features"); s.open(cuts[0].target ?? null); } } };
+  return { note: "Total inc. VAT, before delivery", big: total, label: "Add to basket", act: openBasket };
+}
+
+export function Builder() {
+  const s = useStore();
+  const small = useSmall();
+  const canDraw = useSyncExternalStore(never, hasWebGL, () => true);
+  const [dialog, setDialog] = useState<DialogId>(null);
+  const [folded, setFolded] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const footer = useFooter(() => setDialog("basket"));
+  const load = s.load;
+
+  useEffect(() => {
+    const open = () => {
+      const d = fromLink(location.hash);
+      if (!d) return;
+      history.replaceState(null, "", location.pathname);
+      load(d);
+    };
+    open();
+    addEventListener("hashchange", open);
+    return () => removeEventListener("hashchange", open);
+  }, [load]);
+  useEffect(() => {
+    scroller.current?.scrollTo(0, 0);
+  }, [s.step, s.panel]);
+
+  const at = STEPS.findIndex((x) => x.id === s.step);
+  const home = () => useStore.setState({ step: "start", panel: null });
+  const back = () => (s.panel ? s.open(null) : at <= 0 ? home() : s.go(STEPS[at - 1].id));
+
+  const header = (
+    <header className="flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-line bg-white px-4 md:h-[72px] md:px-8">
+      {small && at >= 0 ? (
+        <button type="button" onClick={back} aria-label="Back" className="-ml-2 grid size-11 place-items-center">
+          <Icon name="back" />
+        </button>
+      ) : (
+        <button type="button" onClick={home} aria-label="House of Worktops, back to the start">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.svg" alt="" className="h-9 w-auto md:h-11" />
+        </button>
+      )}
+      {at >= 0 &&
+        (small ? (
+          <p className="font-semibold">
+            Step {at + 1} of 5: {STEPS[at].label}
+          </p>
+        ) : (
+          <nav aria-label="Steps">
+            <ol className="flex gap-1 lg:gap-3">
+              {STEPS.map((x, i) => (
+                <li key={x.id}>
+                  <button type="button" disabled={i > s.furthest} aria-current={i === at ? "step" : undefined} onClick={() => s.go(x.id)} className={`flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm ${i === at ? "font-semibold" : "text-ink-2 enabled:hover:text-ink disabled:text-ink-3"}`}>
+                    <span className={`grid size-6 place-items-center rounded-full text-xs font-semibold ${i === at ? "bg-brand text-white" : i < at ? "bg-leaf-soft text-leaf" : "bg-fill"}`}>{i < at ? <Icon name="check" size={14} /> : i + 1}</span>
+                    {x.label}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ))}
+      {at >= 0 ? (
+        <button type="button" onClick={() => setDialog("save")} aria-label="Save design" className="-mr-2 flex min-h-11 items-center gap-2 px-2 font-semibold">
+          <Icon name="save" /> {!small && "Save"}
+        </button>
+      ) : (
+        <span className="text-xs text-ink-2">Prototype</span>
+      )}
+    </header>
+  );
+
+  const step = {
+    start: null,
+    layout: <LayoutStep />,
+    material: <MaterialStep />,
+    measure: <MeasureStep small={small} />,
+    features: <FeaturesStep />,
+    review: <ReviewStep onSave={() => setDialog("save")} onQuote={() => setDialog("quote")} />,
+  }[s.step];
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden">
+      {header}
+      {s.step === "start" ? (
+        <Start />
+      ) : (
+        <main className="flex min-h-0 flex-1 flex-col min-[900px]:flex-row">
+          {small && (
+            <div aria-hidden className="grid shrink-0 grid-cols-5 gap-1 bg-white px-4 py-2">
+              {STEPS.map((x, i) => (
+                <span key={x.id} className={`h-1 rounded-full ${i <= at ? "bg-leaf" : "bg-fill"}`} />
+              ))}
+            </div>
+          )}
+          <section aria-label="Your kitchen" className={`relative min-h-0 bg-room ${small ? (folded ? "flex-1" : "h-[42%] shrink-0") : "min-w-0 flex-1"}`}>
+            <Viewport small={small} no3d={!canDraw} />
+          </section>
+          <section aria-label="Your choices" className={`flex min-h-0 flex-col bg-white ${small ? `z-20 -mt-4 rounded-t-2xl shadow-float ${folded ? "" : "flex-1"}` : "w-[440px] shrink-0 border-l border-line"}`}>
+            {small && (
+              <button type="button" aria-expanded={!folded} aria-label={folded ? "Show the options" : "Hide the options"} onClick={() => setFolded(!folded)} className="grid h-7 w-full shrink-0 place-items-center">
+                <span className="h-1 w-10 rounded-full bg-line-2" />
+              </button>
+            )}
+            {!(small && folded) && (
+              <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-5 min-[900px]:p-7">
+                {step}
+              </div>
+            )}
+            <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] min-[900px]:min-h-28 min-[900px]:px-7">
+              <div aria-live="polite" className="min-w-0">
+                <p className="text-xs leading-snug text-ink-2">{footer.note}</p>
+                {footer.big && <p className="text-xl leading-tight font-semibold min-[900px]:text-2xl">{footer.big}</p>}
+              </div>
+              <Button disabled={footer.off} onClick={footer.act}>
+                {footer.label}
+              </Button>
+            </footer>
+          </section>
+        </main>
+      )}
+      {dialog === "save" && <SaveDialog onClose={() => setDialog(null)} />}
+      {(dialog === "basket" || dialog === "quote") && (
+        <Dialog title={dialog === "basket" ? "The basket is not connected yet" : "Quotes are not connected yet"} onClose={() => setDialog(null)}>
+          <p>
+            This is a prototype, so nothing is {dialog === "basket" ? "ordered" : "sent"}. On the live site, {dialog === "basket" ? "this adds your worktops to the basket, and we send you a drawing to approve before cutting." : "this sends your design to the House of Worktops team."}
+          </p>
+          <LinkButton className="mt-3" onClick={() => setDialog("save")}>
+            Save this design instead
+          </LinkButton>
+        </Dialog>
+      )}
+    </div>
+  );
+}

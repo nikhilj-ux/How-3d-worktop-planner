@@ -1,0 +1,10 @@
+.DS_Store
+node_modules/
+*.nosync/
+.next/
+.env*
+*.log
+*.pem
+blender/blend/out/
+__pycache__/
+*.blend1

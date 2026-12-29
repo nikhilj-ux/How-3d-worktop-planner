@@ -1,0 +1,209 @@
+"use client";
+import { useId, useState, type ReactNode } from "react";
+import type { Issue } from "@/lib/rules";
+import { useStore } from "@/store";
+
+const ICON = {
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  back: "M15 5l-7 7 7 7",
+  close: "M6 6l12 12M18 6L6 18",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01",
+  warn: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v6M12 16v.01",
+  undo: "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3",
+  redo: "M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3",
+  eye: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+  save: "M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5a3.8 3.8 0 0 1-.5 7.5M12 12v7M9.5 16.5L12 19l2.5-2.5",
+  bin: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+} as const;
+
+export function Icon({ name, size = 20, className = "" }: { name: keyof typeof ICON; size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${className}`}>
+      <path d={ICON[name]} />
+    </svg>
+  );
+}
+
+export function Button({ children, onClick, kind = "primary", disabled, className = "" }: { children: ReactNode; onClick?: () => void; kind?: "primary" | "secondary"; disabled?: boolean; className?: string }) {
+  const look =
+    kind === "primary"
+      ? "bg-brand text-white hover:bg-[#0d4c40] disabled:bg-fill disabled:text-ink-3"
+      : "border border-ink bg-white text-ink hover:bg-soft disabled:border-line disabled:text-ink-3";
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className={`h-[52px] rounded-lg px-5 text-base font-semibold whitespace-nowrap transition-colors ${look} ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+export function LinkButton({ children, onClick, className = "" }: { children: ReactNode; onClick: () => void; className?: string }) {
+  return (
+    <button type="button" onClick={onClick} className={`-my-2 inline-flex min-h-11 items-center gap-1.5 text-left text-sm font-semibold text-leaf hover:underline ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+export function Heading({ title, text }: { title: string; text?: string }) {
+  return (
+    <div>
+      <h1 className="text-xl leading-snug font-semibold md:text-2xl">{title}</h1>
+      {text && <p className="mt-1 text-sm text-ink-2 md:mt-2 md:text-base">{text}</p>}
+    </div>
+  );
+}
+
+export function Group({ title, side, children }: { title: string; side?: ReactNode; children: ReactNode }) {
+  return (
+    <section>
+      <div className="mb-2.5 flex items-baseline justify-between gap-3">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {side && <span className="text-xs text-ink-2">{side}</span>}
+      </div>
+      <div className="space-y-2.5">{children}</div>
+    </section>
+  );
+}
+
+export interface Option<T> {
+  value: T;
+  label: string;
+  off?: string;
+}
+/** One choice from a few. Behaves as radio buttons for keyboards and screen readers. */
+export function Choice<T extends string | number | boolean>({ label, options, value, onChange }: { label: string; options: Option<T>[]; value: T; onChange: (v: T) => void }) {
+  const name = useId();
+  return (
+    <fieldset>
+      <legend className="sr-only">{label}</legend>
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        {options.map((o) => (
+          <label
+            key={String(o.value)}
+            title={o.off}
+            className={`grid min-h-11 place-items-center rounded-lg px-1.5 text-center text-sm leading-tight has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-leaf ${
+              o.off
+                ? "border border-line bg-fill text-ink-3"
+                : o.value === value
+                  ? "cursor-pointer border-2 border-leaf bg-leaf-soft font-semibold"
+                  : "cursor-pointer border border-line-2 bg-white hover:border-ink-3"
+            }`}
+          >
+            <input type="radio" name={name} className="sr-only" disabled={!!o.off} checked={o.value === value} onChange={() => onChange(o.value)} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const show = (n: number) => n.toLocaleString("en-GB");
+
+/** A millimetre box. It passes on whole numbers as you type and tidies up when you leave it. */
+export function Field({ label, value, onChange, bad, max = 9999 }: { label: string; value: number; onChange: (n: number) => void; bad?: boolean; max?: number }) {
+  const id = useId();
+  const [text, setText] = useState<string | null>(null);
+  const hold = useStore((s) => s.hold);
+  const release = useStore((s) => s.release);
+  const parse = (t: string) => {
+    const n = Number(t.replace(/[,\s]|mm/g, ""));
+    return t.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= max ? n : null;
+  };
+  const wrong = bad || (text !== null && text.trim() !== "" && parse(text) === null);
+  return (
+    <div className="min-w-0 flex-1">
+      <label htmlFor={id} className={`mb-1.5 block text-sm font-semibold ${wrong ? "text-bad" : ""}`}>
+        {label}
+      </label>
+      <div className={`flex h-12 items-center rounded-lg bg-white px-3 focus-within:outline-2 focus-within:outline-leaf ${wrong ? "border-2 border-bad" : "border border-line-2"}`}>
+        <input
+          id={id}
+          inputMode="numeric"
+          autoComplete="off"
+          aria-invalid={wrong || undefined}
+          className="w-full min-w-0 bg-transparent text-base outline-none"
+          value={text ?? show(value)}
+          onFocus={(e) => {
+            hold();
+            setText(String(value));
+            const el = e.currentTarget;
+            requestAnimationFrame(() => el.select());
+          }}
+          onChange={(e) => {
+            setText(e.target.value);
+            const n = parse(e.target.value);
+            if (n !== null) onChange(n);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          onBlur={() => {
+            setText(null);
+            release();
+          }}
+        />
+        <span className="pl-2 text-sm text-ink-3">mm</span>
+      </div>
+    </div>
+  );
+}
+
+export const Fields = ({ children }: { children: ReactNode }) => <div className="flex gap-3">{children}</div>;
+
+export function Note({ icon = "info", children }: { icon?: "info" | "check"; children: ReactNode }) {
+  return (
+    <div className="flex gap-3 rounded-lg bg-leaf-soft px-3.5 py-3">
+      <Icon name={icon} className="mt-px text-leaf" />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+export function Problem({ issue }: { issue: Issue }) {
+  const set = useStore((s) => s.set);
+  return (
+    <div role="alert" className="flex gap-3 rounded-lg border border-bad bg-bad-soft p-3.5">
+      <Icon name="warn" className="mt-px text-bad" />
+      <div>
+        <p className="font-semibold">{issue.title}</p>
+        <p>{issue.detail}</p>
+        {issue.fix && (
+          <button type="button" className="-mb-2 inline-flex min-h-11 items-center font-semibold text-brand underline" onClick={() => set(issue.fix!.design)}>
+            {issue.fix.label}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Toggle({ title, detail, on, onChange }: { title: string; detail: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex w-full items-center justify-between gap-3 rounded-lg border border-line bg-white px-3.5 py-2.5 text-left hover:border-ink-3">
+      <span>
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-xs text-ink-2">{detail}</span>
+      </span>
+      <span className={`flex h-6 w-11 shrink-0 items-center rounded-full px-[3px] transition-colors ${on ? "bg-leaf" : "bg-line-2"}`}>
+        <span className={`size-[18px] rounded-full bg-white transition-transform ${on ? "translate-x-5" : ""}`} />
+      </span>
+    </button>
+  );
+}
+
+export function RadioCard({ title, detail, side, on, onChange, name }: { title: string; detail: string; side?: string; on: boolean; onChange: () => void; name: string }) {
+  return (
+    <label className={`flex cursor-pointer items-start gap-3 rounded-lg px-3.5 py-3 has-focus-visible:outline-2 has-focus-visible:outline-leaf ${on ? "border-2 border-leaf bg-leaf-soft" : "border border-line-2 bg-white hover:border-ink-3"}`}>
+      <input type="radio" name={name} checked={on} onChange={onChange} className="mt-1 size-[18px] accent-leaf" />
+      <span className="flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-ink-2">{detail}</span>
+      </span>
+      {side && <span className="font-semibold">{side}</span>}
+    </label>
+  );
+}

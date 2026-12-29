@@ -1,0 +1,141 @@
+"use client";
+import { CameraControls } from "@react-three/drei";
+import { useThree } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
+import { PerspectiveCamera, Vector3 } from "three";
+import type { Design, Shape } from "@/lib/design";
+import { at, type Layout } from "@/lib/layout";
+import { useStore } from "@/store";
+import { M, UNIT_TOP } from "./geometry";
+
+const FROM: Record<Shape, [number, number, number]> = {
+  "l-left": [4.58, 3.9, 5.32],
+  "l-right": [-4.58, 3.9, 5.32],
+  straight: [2.4, 3.1, 6],
+  u: [1.4, 5.2, 5.6],
+  galley: [6.2, 5.4, 1.6],
+};
+// camera-controls action numbers: 0 none, 1 rotate, 2 truck, 16 dolly; touch: 64 rotate, 128 truck, 4096 dolly and truck, 32768 dolly and rotate
+type Pads = { t: number; r: number; b: number; l: number };
+
+/** The closest camera, looking along `from`, that keeps every point inside the padded view. */
+export function frame(points: Vector3[], from: Vector3, up: Vector3, fov: number, w: number, h: number, pads: Pads) {
+  const fwd = from.clone().normalize().negate();
+  const right = new Vector3().crossVectors(fwd, up).normalize();
+  const top = new Vector3().crossVectors(right, fwd);
+  const ty = Math.tan((fov * Math.PI) / 360);
+  const tx = (ty * w) / h;
+  const solve = (axis: Vector3, lo: number, hi: number) => {
+    const a = Math.min(...points.map((p) => p.dot(axis) - lo * p.dot(fwd)));
+    const b = Math.max(...points.map((p) => p.dot(axis) - hi * p.dot(fwd)));
+    return { z: (a - b) / (hi - lo), mid: (z: number) => (a + lo * z + b + hi * z) / 2 };
+  };
+  const X = solve(right, (-1 + (2 * pads.l) / w) * tx, (1 - (2 * pads.r) / w) * tx);
+  const Y = solve(top, (-1 + (2 * pads.b) / h) * ty, (1 - (2 * pads.t) / h) * ty);
+  const z = Math.min(X.z, Y.z);
+  const eye = right.clone().multiplyScalar(X.mid(z)).addScaledVector(top, Y.mid(z)).addScaledVector(fwd, z);
+  const deep = points.reduce((a, p) => a + p.dot(fwd), 0) / points.length - z;
+  return { eye, target: eye.clone().addScaledVector(fwd, deep) };
+}
+
+export function Rig({ design, layout }: { design: Design; layout: Layout }) {
+  const ref = useRef<CameraControls>(null);
+  const { size, camera } = useThree();
+  const view = useStore((s) => s.view);
+  const panel = useStore((s) => s.panel);
+  const step = useStore((s) => s.step);
+  const refit = useStore((s) => s.refit);
+  const zoom = useStore((s) => s.zoom);
+  const first = useRef(true);
+  const live = useRef({ design, layout });
+  useEffect(() => {
+    live.current = { design, layout };
+  });
+  const placing = panel === "sink" || panel === "hob" ? design[panel]?.top : design.holes.find((h) => `hole-${h.id}` === panel)?.top;
+  // Move the camera when the kitchen changes size, not while something is dragged.
+  const shapeKey = JSON.stringify([design.shape, design.island, design.sizes, placing]);
+
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || !(camera instanceof PerspectiveCamera) || size.width < 10 || size.height < 10) return;
+    const { design: d, layout: l } = live.current;
+    const small = size.width < 700;
+    const y = UNIT_TOP + d.thickness * M;
+    const pads: Pads = small ? { t: 64, r: 16, b: 34, l: 16 } : { t: 96, r: 56, b: 72, l: 56 };
+    const up = new Vector3(0, 1, 0);
+    const pts: Vector3[] = [];
+    let from: Vector3;
+    const P = (x: number, yy: number, z: number) => pts.push(new Vector3(x * M, yy, z * M));
+
+    if (view === "plan") {
+      from = new Vector3(0, 1, 0);
+      const extra = small ? 0 : 260;
+      for (const t of l.tops)
+        for (const [u, v] of [[0, 0], [t.length, 0], [t.length, t.depth], [0, t.depth]] as const) {
+          const p = at(t, u, v);
+          P(p.x - extra, y, p.z - extra);
+          P(p.x + extra, y, p.z + extra);
+        }
+      up.set(0, 0, -1);
+      if (small) pads.b = 24;
+    } else if (view === "close") {
+      const cut = panel === "sink" || panel === "hob" ? d[panel] : null;
+      const hole = d.holes.find((h) => `hole-${h.id}` === panel);
+      const t = l.tops.find((x) => x.id === (cut ?? hole)?.top) ?? l.tops[0];
+      const along = new Vector3(t.u.x, 0, t.u.z);
+      const back = new Vector3(t.v.x, 0, t.v.z);
+      const add = (u: number, v: number, yy: number) => {
+        const p = at(t, u, v);
+        P(p.x, yy, p.z);
+      };
+      if (cut || hole) {
+        const mid = cut ? cut.left + cut.w / 2 : hole!.left;
+        const half = small ? Math.max(480, (cut?.w ?? 0) / 2 + 260) : Infinity;
+        const a = Math.max(-40, mid - half);
+        const b = Math.min(t.length + 40, mid + half);
+        for (const u of [a, b]) for (const v of [-160, t.depth]) add(u, v, y);
+        add(mid, t.depth, y + (small ? 0.12 : 0.3));
+        from = back.clone().multiplyScalar(-1.43).add(new Vector3(0, 2.2, 0));
+        if (small) Object.assign(pads, { t: 62, b: 26, l: 4, r: 4 });
+      } else {
+        const atRight = t.rightEnd !== "wall" && t.rightEnd !== "stops";
+        const e = atRight ? t.length : 0;
+        const s = atRight ? 1 : -1;
+        for (const u of [e, e - s * 1000]) for (const v of [0, t.depth]) add(u, v, y);
+        add(e, 0, y - 0.25);
+        from = along.multiplyScalar(s * 0.75).addScaledVector(back, -1.05).add(new Vector3(0, 0.8, 0));
+      }
+    } else {
+      from = new Vector3(...FROM[d.shape]);
+      if (small || d.shape === "straight") {
+        for (const t of l.tops)
+          for (const [u, v] of [[0, 0], [t.length, 0], [t.length, t.depth], [0, t.depth]] as const) {
+            const p = at(t, u, v);
+            P(p.x, small ? 0.45 : 0, p.z);
+            P(p.x, small ? y + 0.12 : 1.5, p.z);
+          }
+      } else {
+        const r = l.room;
+        for (const x of [r.x0 - 100, r.x1]) for (const z of [-100, r.z1]) for (const yy of [0, 1.5]) if (!(x === r.x1 && z === r.z1 && yy)) P(x, yy, z);
+      }
+    }
+    const { eye, target } = frame(pts, from, up, camera.fov, size.width, size.height, pads);
+    // Straight down has no sideways direction, so lean the camera by a hair.
+    if (view === "plan") eye.z += 0.0005 * eye.y;
+    c.mouseButtons.left = view === "plan" ? 2 : 1;
+    c.touches.one = view === "plan" ? 128 : 64;
+    c.touches.two = 4096;
+    c.minPolarAngle = 0;
+    c.maxPolarAngle = view === "plan" ? 0.02 : 1.5;
+    const still = first.current || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    void c.setLookAt(eye.x, eye.y, eye.z, target.x, target.y, target.z, !still);
+    first.current = false;
+  }, [refit, view, panel, shapeKey, size.width, size.height, camera, step]);
+
+  useEffect(() => {
+    const c = ref.current;
+    if (c && zoom.n) void c.dolly(zoom.by * c.distance * 0.22, true);
+  }, [zoom]);
+
+  return <CameraControls ref={ref} makeDefault minDistance={0.8} maxDistance={30} smoothTime={0.35} draggingSmoothTime={0.08} dollySpeed={0.6} />;
+}
