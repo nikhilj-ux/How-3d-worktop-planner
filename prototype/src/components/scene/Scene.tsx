@@ -14,6 +14,7 @@ import { M } from "./geometry";
 import { LabelLayer, LabelTracker } from "./Labels";
 import { FeaturePins, NamePins, PlacingMarks, SizeMarks } from "./Marks";
 import { AllUnits, Room } from "./Room";
+import { Outlines, PlanShadows } from "./Standout";
 import { Upstands, useClay, useSurface, Worktops } from "./Worktops";
 
 export function Lights({ layout, plan }: { layout: Layout; plan: boolean }) {
@@ -68,6 +69,8 @@ function Kitchen() {
       <Room layout={layout} plan={view === "plan"} />
       <AllUnits layout={layout} design={shown} />
       <Worktops design={shown} layout={layout} product={product} material={material} />
+      <Outlines design={shown} layout={layout} dark={step !== "layout" && !!surface?.dark} view={view} />
+      {view === "plan" && <PlanShadows design={shown} layout={layout} />}
       {step !== "layout" && design.upstands && <Upstands design={design} layout={layout} product={product} material={material} />}
       {step !== "layout" && <Fittings design={design} layout={layout} />}
       {(step === "layout" || step === "measure" || (step === "review" && view !== "close")) && <NamePins design={design} layout={layout} />}
@@ -96,7 +99,7 @@ export default function Scene({ onLost }: { onLost: () => void }) {
         onCreated={({ gl }) => gl.domElement.addEventListener("webglcontextlost", onLost)}
         aria-hidden
       >
-        <color attach="background" args={["#eef1ef"]} />
+        <color attach="background" args={["#e2e7e4"]} />
         <Suspense fallback={null}>
           <Kitchen />
         </Suspense>

@@ -41,6 +41,17 @@ the few places the prototype differs. Features belong to one worktop at a time, 
 - Sinks House of Worktops sells get accurate models. "I have my own" resizes a general model.
 - Taps and hobs are general models. Customers can set the length and width of the hob cut.
 
+## How worktops stand out
+
+Agreed on 29 December 2026, after white worktops got lost on the cream floor.
+
+- The room is a plain grey-green, darker than white worktops and lighter than black ones. It is **the same for
+  every worktop**, so customers compare colours fairly. Colours are at the top of `scene/Room.tsx`.
+- Every worktop has a thin line round it: dark, or light on a dark worktop. The plan adds a soft shadow. Both are
+  in `scene/Standout.tsx`.
+- A worktop's own colour is never changed to make it stand out. It must match the real product.
+- Names move out of the way of measurements, never the other way round.
+
 ## Ordering
 
 - The review screen has Add to basket, Save and share, and Get a quote.

@@ -9,7 +9,7 @@ import type { Layout, Top } from "@/lib/layout";
 import { lookOf, type Look } from "@/lib/looks";
 import { outline, type Piece as Shape } from "@/lib/outline";
 import { M, solid, topMatrix, UNIT_TOP, type Edges } from "./geometry";
-import { plainPicture, surfaceMaterial } from "./surface";
+import { isDark, plainPicture, surfaceMaterial } from "./surface";
 
 /** Where each worktop starts on the picture: millimetres along, and front to back. */
 const START: Record<string, [number, number]> = { A: [0, 1120], B: [1810, 640], C: [2790, 900], I: [880, 1080] };
@@ -20,7 +20,7 @@ export function useSurface(product: string) {
   const max = useThree((s) => s.gl.capabilities.maxTextureSize);
   const smooth = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
   const invalidate = useThree((s) => s.invalidate);
-  const [shown, setShown] = useState<{ product: string; material: MeshStandardMaterial; /** The sharpest picture is in place. */ full: boolean } | null>(null);
+  const [shown, setShown] = useState<{ product: string; material: MeshStandardMaterial; /** The sharpest picture is in place. */ full: boolean; dark: boolean } | null>(null);
   const sharp = !small && max >= 8192;
   useEffect(() => {
     let live = true;
@@ -30,7 +30,7 @@ export function useSurface(product: string) {
       if (!live) return map.dispose();
       const material = surfaceMaterial(look, map, Math.min(8, smooth));
       made.push(map, material);
-      setShown({ product, material, full });
+      setShown({ product, material, full, dark: isDark(map) });
       invalidate();
     };
     const run = async () => {

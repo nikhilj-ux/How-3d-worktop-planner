@@ -71,6 +71,23 @@ export function plainPicture(color: string): Texture {
   return t;
 }
 
+/** Whether a worktop is dark overall, from its picture. */
+export function isDark(map: Texture): boolean {
+  let px: ArrayLike<number>;
+  if (map instanceof DataTexture) px = map.image.data as Uint8Array;
+  else {
+    const c = document.createElement("canvas");
+    c.width = c.height = 16;
+    const g = c.getContext("2d");
+    if (!g) return false;
+    g.drawImage(map.image as CanvasImageSource, 0, 0, 16, 16);
+    px = g.getImageData(0, 0, 16, 16).data;
+  }
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+  return sum / (px.length / 4) < 100;
+}
+
 export function surfaceMaterial(look: Look, map: Texture, sharpness: number): MeshStandardMaterial {
   map.wrapS = map.wrapT = RepeatWrapping;
   map.colorSpace = SRGBColorSpace;

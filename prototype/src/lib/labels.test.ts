@@ -25,6 +25,11 @@ describe("labels", () => {
     expect(y.get("a")).toBe(100);
     expect(y.get("b")).toBe(134);
   });
+  it("moves a name off a measurement, which stays on its line", () => {
+    const y = spread([tag("Worktop B", 100, 100)], 0, [{ x: 160, y: 100, w: 80, h: 30 }]);
+    expect(y.get("Worktop B")).toBe(66);
+    expect(y.size).toBe(1);
+  });
   it("moves different labels clear of each other", () => {
     for (const move of ["up", "down"] as const) {
       const tags = [tag("a", 100, 100, { move }), tag("b", 120, 95, { move }), tag("c", 140, 105, { move }), tag("d", 400, 100, { move })];

@@ -5,7 +5,7 @@ import { invalidate, useFrame } from "@react-three/fiber";
 import { useEffect, useId } from "react";
 import { Vector3 } from "three";
 import { create } from "zustand";
-import { join, spread, type Joined, type Tag } from "@/lib/labels";
+import { join, spread, type Box, type Joined, type Tag } from "@/lib/labels";
 
 export type LabelKind = "pin" | "dim" | "bad" | "grip" | "grip-bad";
 interface Item {
@@ -50,6 +50,8 @@ export function LabelTracker() {
     camera.updateMatrixWorld();
     const { items, joined } = useLabels.getState();
     const loose: Tag[] = [];
+    /** Measurements stay on their lines, and the others move out of their way. */
+    const fixed: Box[] = [];
     for (const [id, item] of Object.entries(items)) {
       const el = nodes.get(id);
       if (!el) continue;
@@ -58,7 +60,10 @@ export function LabelTracker() {
       const y = ((1 - v.y) / 2) * size.height;
       const show = v.z < 1;
       if (item.move && show) loose.push({ id, x, y, w: el.offsetWidth, h: el.offsetHeight, bad: item.kind === "bad", group: item.group, move: item.move });
-      else put(el, x, y, show);
+      else {
+        put(el, x, y, show);
+        if (show && (item.kind === "dim" || item.kind === "bad")) fixed.push({ x, y, w: el.offsetWidth, h: el.offsetHeight });
+      }
     }
 
     const now = join(loose);
@@ -74,7 +79,7 @@ export function LabelTracker() {
       if (el) free.push({ id: j.key, x: mean("x"), y: mean("y"), w: el.offsetWidth, h: el.offsetHeight, move: mine[0].move });
     }
     // Stay out from under the 3D, Plan and Close-up buttons.
-    const y = spread(free, size.width < 700 ? 60 : 76);
+    const y = spread(free, size.width < 700 ? 60 : 76, fixed);
     for (const t of free) put(nodes.get(t.id)!, t.x, y.get(t.id)!, true);
   });
   return null;

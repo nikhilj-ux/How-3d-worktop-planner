@@ -20,7 +20,8 @@ export interface Joined {
   ids: string[];
 }
 const GAP = 4;
-const hit = (a: Tag, b: Tag) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + GAP && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + GAP;
+export type Box = Pick<Tag, "x" | "y" | "w" | "h">;
+const hit = (a: Box, b: Box) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + GAP && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + GAP;
 
 function joinedText(name: string, n: number[]) {
   if (!n.length) return name;
@@ -45,9 +46,13 @@ export function join(tags: Tag[]): Joined[] {
   return out;
 }
 
-/** Moves labels up or down until none overlap. Returns the new y of each. None is pushed above `top`. */
-export function spread(tags: Tag[], top = -Infinity): Map<string, number> {
-  const placed: Tag[] = [];
+/**
+ * Moves labels up or down until none overlap each other or a `fixed` one. Returns the new y of each. None is pushed
+ * above `top`.
+ */
+export function spread(tags: Tag[], top = -Infinity, fixed: Box[] = []): Map<string, number> {
+  const placed: Box[] = [...fixed];
+  const out = new Map<string, number>();
   // Settle the label nearest the free side last, so the pile grows away from the worktop.
   const order = [...tags].sort((a, b) => (a.move === "up" ? b.y - a.y : a.y - b.y) || a.x - b.x);
   for (const t of order) {
@@ -60,6 +65,7 @@ export function spread(tags: Tag[], top = -Infinity): Map<string, number> {
       at.y = block.y + (at.move === "up" ? -step : step);
     }
     placed.push(at);
+    out.set(at.id, at.y);
   }
-  return new Map(placed.map((p) => [p.id, p.y]));
+  return out;
 }

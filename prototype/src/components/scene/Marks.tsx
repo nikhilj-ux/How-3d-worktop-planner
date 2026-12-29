@@ -54,7 +54,7 @@ export function NamePins({ design, layout }: { design: Design; layout: Layout })
     const mid = j !== null ? (t.metLeft + j) / 2 : (t.metLeft + t.length - t.metRight) / 2;
     const u = busy ? (busy.left + busy.w / 2 > t.length / 2 ? busy.left / 2 : (busy.left + busy.w + t.length) / 2) : mid;
     return (
-      <Label key={t.id} kind="pin" at={point(t, u, t.depth / 2, y)} text={small && t.id !== "I" ? t.id : TOP_NAME[t.id]} />
+      <Label key={t.id} kind="pin" at={point(t, u, t.depth / 2, y)} text={small && t.id !== "I" ? t.id : TOP_NAME[t.id]} move="up" />
     );
   });
 }

@@ -11,6 +11,9 @@ const WALL_H = 1.5;
 /** From above, tall walls lean over the worktops, so the plan uses low ones. */
 const PLAN_H = 0.03;
 const T = 0.1;
+// The range runs from white to near black, so the room is a plain grey-green in between, never the colour of a worktop.
+const FLOOR = "#8c9691";
+const WALL = "#ced3d0";
 const PLINTH = 0.12;
 
 /** A plain wall that hides itself when you look at it from behind. */
@@ -24,7 +27,7 @@ function Wall({ at, size, facing, high }: { at: [number, number]; size: [number,
   return (
     <mesh ref={ref} position={[at[0], high / 2, at[1]]} receiveShadow>
       <boxGeometry args={[size[0], high, size[1]]} />
-      <meshStandardMaterial color="#f3f2ee" roughness={0.95} />
+      <meshStandardMaterial color={WALL} roughness={0.95} />
     </mesh>
   );
 }
@@ -40,7 +43,7 @@ export function Room({ layout, plan }: { layout: Layout; plan: boolean }) {
     <group>
       <mesh position={[(a + b) / 2, -0.03, z / 2 - T / 2]} receiveShadow>
         <boxGeometry args={[w + (left ? T : 0) + (right ? T : 0), 0.06, z + T]} />
-        <meshStandardMaterial color="#e4e3dd" roughness={0.9} />
+        <meshStandardMaterial color={FLOOR} roughness={0.9} />
       </mesh>
       <Wall high={high} at={[(a + b) / 2, -T / 2]} size={[w + (left ? T * 2 : 0) + (right ? T * 2 : 0), T]} facing={[0, 1]} />
       {left && <Wall high={high} at={[a - T / 2, z / 2]} size={[T, z]} facing={[1, 0]} />}
@@ -61,9 +64,9 @@ function Box({ from, to, color }: { from: [number, number, number]; to: [number,
   );
 }
 
-const DOOR = "#e9e7e1";
-const GAP = "#9d9a92";
-const PLINTH_C = "#cfccc4";
+const DOOR = "#bac0bc";
+const GAP = "#6b7470";
+const PLINTH_C = "#8a938f";
 
 /** Plain units under one worktop. No lids, so a sink bowl shows through the cut-out. */
 function Units({ top, hideCorner, trim }: { top: Top; hideCorner: { left: number; right: number }; trim: { left: number; right: number } }) {
