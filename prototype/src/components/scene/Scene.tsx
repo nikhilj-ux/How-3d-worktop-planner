@@ -51,7 +51,6 @@ function Kitchen() {
   const step = useStore((s) => s.step);
   const view = useStore((s) => s.view);
   const panel = useStore((s) => s.panel);
-  const showUnits = useStore((s) => s.showUnits);
   const layout = useMemo(() => makeLayout(design), [design]);
   const found = useMemo(() => issues(design), [design]);
   const oak = useOak();
@@ -65,7 +64,7 @@ function Kitchen() {
       <Rig design={design} layout={layout} />
       <Lights layout={layout} plan={view === "plan"} />
       <Room layout={layout} plan={view === "plan"} />
-      {showUnits && <AllUnits layout={layout} design={shown} />}
+      <AllUnits layout={layout} design={shown} />
       <Worktops design={shown} layout={layout} material={material} />
       {step !== "layout" && design.upstands && <Upstands design={design} layout={layout} material={material} />}
       {step !== "layout" && <Fittings design={design} layout={layout} />}

@@ -25,7 +25,6 @@ interface State {
   step: Step;
   furthest: number;
   view: View;
-  showUnits: boolean;
   panel: Panel;
   /** The design and its history as they were when the panel opened, so Cancel can go back. */
   before: { design: Design; past: Design[] } | null;
@@ -53,7 +52,6 @@ interface State {
   /** Closes the panel, keeping the changes or putting things back. */
   close: (keep: boolean) => void;
   pickTop: (t: TopId) => void;
-  toggleUnits: () => void;
   zoomBy: (n: number) => void;
   fit: () => void;
   startNew: () => void;
@@ -108,7 +106,6 @@ export const useStore = create<State>()((set, get) => {
     step: "start",
     furthest: 0,
     view: "3d",
-    showUnits: true,
     panel: null,
     before: null,
     guide: false,
@@ -185,7 +182,6 @@ export const useStore = create<State>()((set, get) => {
       });
     },
     pickTop: (top) => set({ top }),
-    toggleUnits: () => set({ showUnits: !get().showUnits }),
     zoomBy: (by) => set({ zoom: { by, n: get().zoom.n + 1 } }),
     fit: () => set({ refit: get().refit + 1 }),
     startNew: () => {

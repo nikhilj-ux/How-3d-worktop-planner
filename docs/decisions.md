@@ -5,7 +5,7 @@ What has been agreed so far. If one changes, edit it here and say why.
 ## Scope
 
 - **The worktop is the hero, not the room.** Units and walls are plain, and customers cannot change
-  them. They can hide them.
+  them. The units always show: there is no button to hide them (changed on 29 December 2026).
 - **Kitchen first.** Bathroom, Desk and Something else follow. All four are on the start screen.
 - **Kitchen shapes:** straight, L with a left corner, L with a right corner, U-shape and galley.
   Then we ask about an island. A galley has no room for one.

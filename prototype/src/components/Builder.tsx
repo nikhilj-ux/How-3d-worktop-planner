@@ -139,29 +139,20 @@ function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
         <Round label="Undo" icon="undo" onClick={s.undo} off={!s.past.length} />
         {!small && <Round label="Redo" icon="redo" onClick={s.redo} off={!s.future.length} />}
       </div>
-      {small ? (
-        <div className="absolute top-3 right-3 z-10">
-          <Round label={s.showUnits ? "Hide units" : "Show units"} icon="eye" onClick={s.toggleUnits} on={!s.showUnits} />
+      {!small && (
+        <div className="absolute right-6 bottom-6 z-10 flex gap-2">
+          <Round label="Zoom out" icon="minus" onClick={() => s.zoomBy(-1)} />
+          <Round label="Zoom in" icon="plus" onClick={() => s.zoomBy(1)} />
+          <Round label="Fit to screen" icon="fit" onClick={s.fit} />
         </div>
-      ) : (
-        <>
-          <button type="button" aria-pressed={!s.showUnits} onClick={s.toggleUnits} className={`absolute bottom-6 left-6 z-10 flex h-11 items-center gap-2 rounded-lg px-4 font-semibold ${float}`}>
-            <Icon name="eye" /> {s.showUnits ? "Hide units" : "Show units"}
-          </button>
-          <div className="absolute right-6 bottom-6 z-10 flex gap-2">
-            <Round label="Zoom out" icon="minus" onClick={() => s.zoomBy(-1)} />
-            <Round label="Zoom in" icon="plus" onClick={() => s.zoomBy(1)} />
-            <Round label="Fit to screen" icon="fit" onClick={s.fit} />
-          </div>
-        </>
       )}
     </>
   );
 }
 
-function Round({ label, icon, onClick, off, on }: { label: string; icon: "undo" | "redo" | "plus" | "minus" | "fit" | "eye"; onClick: () => void; off?: boolean; on?: boolean }) {
+function Round({ label, icon, onClick, off }: { label: string; icon: "undo" | "redo" | "plus" | "minus" | "fit"; onClick: () => void; off?: boolean }) {
   return (
-    <button type="button" aria-label={label} title={label} disabled={off} onClick={onClick} className={`grid size-11 place-items-center rounded-lg disabled:text-line-2 ${on ? "bg-brand text-white shadow-float" : float}`}>
+    <button type="button" aria-label={label} title={label} disabled={off} onClick={onClick} className={`grid size-11 place-items-center rounded-lg disabled:text-line-2 ${float}`}>
       <Icon name={icon} />
     </button>
   );
