@@ -28,6 +28,7 @@ import { allowance, topIds, type Top } from "@/lib/layout";
 import { planTop, quote, upstandLengths, type Offcut } from "@/lib/pricing";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
+import { Guide, GuideLink } from "./Guides";
 import { EdgePicker, Off, Priced, SidePicker, SpotPicker } from "./Pickers";
 
 const flip = <T,>(all: T[], x: T) => (all.includes(x) ? all.filter((y) => y !== x) : [...all, x]);
@@ -238,6 +239,7 @@ function Panel({ id, cost, unit, costs, children }: { id: FeatureId; cost?: numb
           ))}
         </dl>
       )}
+      <GuideLink id={id} />
       {children}
       {wrong.map((i) => (
         <Problem key={i.title} issue={i} />
@@ -926,8 +928,10 @@ const PANELS: Record<FeatureId, () => ReactNode> = {
 
 export function FeaturesStep() {
   const panel = useStore((s) => s.panel);
+  const guide = useStore((s) => s.guide);
   if (!panel) return <FeatureList />;
   if (panel === "upstands") return <UpstandsPanel />;
+  if (guide) return <Guide key={panel} id={panel} />;
   const Show = PANELS[panel];
   return <Show key={panel} />;
 }

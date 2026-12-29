@@ -8,6 +8,7 @@ const ICON = {
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   back: "M15 5l-7 7 7 7",
+  next: "M5 12h14M13 6l6 6-6 6",
   close: "M6 6l12 12M18 6L6 18",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01",
   warn: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v6M12 16v.01",

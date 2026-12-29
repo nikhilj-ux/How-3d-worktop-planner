@@ -205,6 +205,7 @@ function useFooter(openBasket: () => void): Footer {
     if (s.panel === "upstands") return { note: "Total so far, inc. VAT", big: total, label: "Done", act: () => s.close(true), cancel: () => s.close(false) };
     if (s.panel) {
       const { panel, top } = s;
+      if (s.guide) return { note: "", big: "", label: "Back to your feature", act: () => s.showGuide(false) };
       const wrong = panel === "cut" ? sizes.length > 0 : cuts.some((i) => i.target === panel && i.top === top);
       const ok = ready(d.features[top], panel) && !wrong;
       const line = featureLine(d, topOf(d, top)!, panel);
@@ -241,14 +242,14 @@ export function Builder() {
   }, [load]);
   useEffect(() => {
     scroller.current?.scrollTo(0, 0);
-  }, [s.step, s.panel]);
+  }, [s.step, s.panel, s.guide]);
 
   const at = STEPS.findIndex((x) => x.id === s.step);
   const home = () => {
     s.close(false);
     useStore.setState({ step: "start" });
   };
-  const back = () => (s.panel ? s.close(false) : at <= 0 ? home() : s.go(STEPS[at - 1].id));
+  const back = () => (s.guide ? s.showGuide(false) : s.panel ? s.close(false) : at <= 0 ? home() : s.go(STEPS[at - 1].id));
 
   const header = (
     <header className="flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-line bg-white px-4 md:h-[72px] md:px-8">

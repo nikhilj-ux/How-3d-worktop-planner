@@ -25,10 +25,10 @@ The prototype follows the live builder, or uses a sensible guess, until then.
 - [Tell customers when a sold out board changes the price](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/13)
 - [Add accurate models of the sinks we sell](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/14)
 - [Test on real phones and with real customers](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/15)
-- [Add the "See how it works" guides](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/18)
 
 ## Settled
 
 - [Confirm the price of a joint](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/1)
 - [Confirm the spacing around tap and cable holes](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/2)
 - [Confirm the oiling price for deep worktops](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/4)
+- [Add the "See how it works" guides](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/18)

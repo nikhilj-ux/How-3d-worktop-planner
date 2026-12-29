@@ -29,6 +29,10 @@ interface State {
   panel: Panel;
   /** The design and its history as they were when the panel opened, so Cancel can go back. */
   before: { design: Design; past: Design[] } | null;
+  /** True while the open feature shows its "See how it works" guide instead of its boxes. */
+  guide: boolean;
+  /** True once that guide has been closed again. */
+  guideSeen: boolean;
   /** The worktop being measured or given features. */
   top: TopId;
   /** Counts up to ask the camera to return to its starting place. */
@@ -45,6 +49,7 @@ interface State {
   look: (v: View) => void;
   /** Opens a feature on the picked worktop. `start` is the design with its first choices made. */
   open: (p: Exclude<Panel, null>, start?: Design) => void;
+  showGuide: (on: boolean) => void;
   /** Closes the panel, keeping the changes or putting things back. */
   close: (keep: boolean) => void;
   pickTop: (t: TopId) => void;
@@ -106,6 +111,8 @@ export const useStore = create<State>()((set, get) => {
     showUnits: true,
     panel: null,
     before: null,
+    guide: false,
+    guideSeen: false,
     top: "A",
     refit: 0,
     zoom: { by: 0, n: 0 },
@@ -160,8 +167,9 @@ export const useStore = create<State>()((set, get) => {
       get().close(false);
       const { design, past, refit } = get();
       if (start) get().set(start);
-      set({ panel, before: { design, past }, view: VIEW_OF[panel], refit: refit + 1 });
+      set({ panel, guide: false, guideSeen: false, before: { design, past }, view: VIEW_OF[panel], refit: refit + 1 });
     },
+    showGuide: (guide) => set({ guide, guideSeen: !guide }),
     close: (keep) => {
       const { before, design, refit } = get();
       if (!before) return;
@@ -169,6 +177,7 @@ export const useStore = create<State>()((set, get) => {
       set({
         panel: null,
         before: null,
+        guide: false,
         held: null,
         view: "3d",
         refit: refit + 1,
@@ -180,11 +189,11 @@ export const useStore = create<State>()((set, get) => {
     zoomBy: (by) => set({ zoom: { by, n: get().zoom.n + 1 } }),
     fit: () => set({ refit: get().refit + 1 }),
     startNew: () => {
-      set({ design: newDesign(), past: [], future: [], furthest: 0, top: "A", panel: null, before: null });
+      set({ design: newDesign(), past: [], future: [], furthest: 0, top: "A", panel: null, before: null, guide: false });
       get().go("layout");
     },
     load: (d) => {
-      set({ design: d, past: [], future: [], furthest: 4, panel: null, before: null, ...tidy(d) });
+      set({ design: d, past: [], future: [], furthest: 4, panel: null, before: null, guide: false, ...tidy(d) });
       get().go("review");
     },
     checkSaved: () => set({ hasSaved: readSaved() !== null }),

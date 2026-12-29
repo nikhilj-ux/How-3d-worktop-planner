@@ -43,4 +43,14 @@ which hides the size and position boxes.
 - Edge profile, oiling and T-bar can be copied to every worktop.
 - The shortest worktop is 300mm. Live allows 20mm.
 - Upstands are extra. Live does not have them.
-- The "See how it works" guides are missing.
+- The "See how it works" guides cover the same points as live, with our own wording and drawings. They
+  are in `prototype/src/components/steps/Guides.tsx` and `GuideDrawings.tsx`.
+
+## Claims in the guides to keep true
+
+These come from live. Change them here and there together.
+
+- SmoothGuard 5X: 12 steps, 5 coats, stain proof, 18-month warranty against maintenance.
+- 3-Coat: 3 coats. Not stain proof, no maintenance warranty.
+- Both: ready to use, no further oiling required, money back if they fail the water test.
+- We check measurements with the customer after they order, before making the worktop.
