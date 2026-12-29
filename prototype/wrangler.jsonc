@@ -1,0 +1,10 @@
+{
+  // The builder is a folder of static files, so Cloudflare only has to serve it.
+  // The name must match the Worker in the Cloudflare dashboard, or its builds fail.
+  "name": "how-3d-worktop-planner",
+  "compatibility_date": "2026-12-29",
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page"
+  }
+}

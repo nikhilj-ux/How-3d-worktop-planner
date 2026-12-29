@@ -26,21 +26,21 @@ npm run lint --prefix prototype
 npm run build --prefix prototype
 ```
 
-### Online, with Cloudflare Pages
+### Online, with Cloudflare
 
-The build is a plain folder, `prototype/out`, so any static host can serve it. Cloudflare Pages builds it from GitHub on
-every push. Its settings:
+The build is a plain folder, `prototype/out`. A Cloudflare Worker called `how-3d-worktop-planner` serves it, and builds
+it from GitHub on every push. `prototype/wrangler.jsonc` tells it what to serve, and its name must match the Worker's.
+In the dashboard, under the Worker's **Settings > Build**:
 
 | Setting | Value |
 | --- | --- |
-| Production branch | `other-worktops`, until it is merged into `main` |
-| Framework preset | Next.js (Static HTML Export) |
+| Git branch | `other-worktops`, until it is merged into `main` |
 | Build command | `npm run build` |
-| Build output directory | `out` |
+| Deploy command | `npx wrangler deploy` |
 | Root directory | `prototype` |
 
-`prototype/.node-version` sets the Node version, and `prototype/public/_headers` keeps search engines away. The page is
-**public**, and every screen says "Prototype, not for orders". Nothing that needs a server, such as the cut-list
+`prototype/.node-version` sets the Node version, and `prototype/public/_headers` asks search engines to stay away. The
+page is **public**, and every screen says it is a prototype. Nothing that needs a server, such as the cut-list
 calculator and its key, can run there.
 
 ### On a Mac
