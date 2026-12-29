@@ -17,6 +17,7 @@ export function MaterialStep() {
       <Heading title="Which worktop material do you prefer?" text="Your kitchen updates as you pick. Zoom in to check the grain." />
       <Choice
         label="Material type"
+        pairs
         value="wood"
         onChange={() => {}}
         options={[

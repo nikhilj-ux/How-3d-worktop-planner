@@ -77,17 +77,17 @@ export interface Option<T> {
   off?: string;
 }
 /** One choice from a few. Behaves as radio buttons for keyboards and screen readers. */
-export function Choice<T extends string | number | boolean>({ label, options, value, onChange }: { label: string; options: Option<T>[]; value: T; onChange: (v: T) => void }) {
+export function Choice<T extends string | number | boolean>({ label, options, value, onChange, pairs }: { label: string; options: Option<T>[]; value: T; onChange: (v: T) => void; /** Two to a row with more room, for longer names. */ pairs?: boolean }) {
   const name = useId();
   return (
     <fieldset>
       <legend className="sr-only">{label}</legend>
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      <div className={`grid ${pairs ? "gap-4" : "gap-2"}`} style={{ gridTemplateColumns: `repeat(${pairs ? 2 : options.length}, minmax(0, 1fr))` }}>
         {options.map((o) => (
           <label
             key={String(o.value)}
             title={o.off}
-            className={`grid min-h-11 place-items-center rounded-lg px-1.5 text-center text-sm leading-tight has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-leaf ${
+            className={`grid ${pairs ? "min-h-12" : "min-h-11"} place-items-center rounded-lg px-1.5 text-center text-sm leading-tight has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-leaf ${
               o.off
                 ? "border border-line bg-fill text-ink-3"
                 : o.value === value
