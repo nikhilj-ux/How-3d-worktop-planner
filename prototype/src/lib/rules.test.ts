@@ -51,6 +51,9 @@ describe("the same prices and wording as the live builder, on 2M x 1240 x 40mm",
   });
   it("T-bar", () => {
     expect(([1, 2, 3] as const).map((brackets) => on("bar", { brackets, note }).line.price)).toEqual([6500, 9500, 11500]);
+    // Read off live at each width on 29 December 2026.
+    const at = (width: number) => ([1, 2, 3] as const).map((brackets) => on("bar", { brackets, note }, size(live(), "I", 2000, width)).line.price);
+    expect([at(620), at(720), at(930)]).toEqual([[4000, 6500, 7600], [4500, 6800, 7800], [5500, 7500, 9500]]);
   });
   it("ellipse ends", () => {
     expect(on("ellipse", { ends: ["left"], depth: 300, later: false, note }).line).toMatchObject({ price: 5950, detail: "Size: 300mm depth | Position: Left" });

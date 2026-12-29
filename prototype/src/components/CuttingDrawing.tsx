@@ -1,0 +1,197 @@
+"use client";
+// The cutting drawing on the Review step: one flat, to-scale drawing for each worktop, with every size on it.
+// What to measure and where labels go is worked out in lib/drawing.ts. This only draws it.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { mm, productOf, worktopName } from "@/lib/catalogue";
+import { TOP_NAME, type Design } from "@/lib/design";
+import { drawing, FONT, sheet, type Drawing, type P, type Rect } from "@/lib/drawing";
+import { layout } from "@/lib/layout";
+import { wholeBoards } from "@/lib/pricing";
+import { pointAt, useStore } from "@/store";
+import { Icon } from "./ui";
+
+const INK = "#212529";
+const SOFT = "#6c757d";
+const LEAF = "#1f8964";
+const RED = "#c23737";
+/** Below this the letters would be crowded, so a phone scrolls sideways instead. */
+const LEAST = 620;
+const STEPS = [1, 1.5, 2, 3];
+
+const path = (pts: P[], open?: boolean) => `M${pts.map((p) => p.map((n) => +n.toFixed(2)).join(",")).join("L")}${open ? "" : "Z"}`;
+
+function Sheet({ g, width, label, wood }: { g: Drawing; width: number; label: string; wood: boolean }) {
+  const s = useMemo(() => sheet(g, width), [g, width]);
+  const pointed = useStore((x) => x.pointed);
+  const ref = useRef<SVGSVGElement>(null);
+  // Zoomed in, or on a phone, slide across to whatever was picked in the list.
+  useEffect(() => {
+    const [top, id] = pointed?.split(":") ?? [];
+    const dot = top === g.top && s.dots.findLast((p) => p.id === id);
+    const pane = ref.current?.parentElement;
+    if (dot && pane && (dot.x < pane.scrollLeft + 20 || dot.x > pane.scrollLeft + pane.clientWidth - 60)) pane.scrollTo({ left: dot.x - pane.clientWidth / 2 });
+  }, [pointed, g.top, s]);
+  const { k, x, y } = s;
+  const { length: L, depth: D } = g;
+  const on = (id: string | null) => !!id && pointed === `${g.top}:${id}`;
+  const to = (pts: P[]): P[] => pts.map(([a, b]) => [x + a * k, y + b * k]);
+  const flip = (pts: P[]): P[] => pts.map(([a, b]) => [a, D - b]);
+  const box = (b: Rect): P[] => [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]];
+  const sides = { back: [0, -4, L, -4], face: [0, 4, L, 4], left: [-4, 0, -4, D], right: [4, 0, 4, D] } as const;
+  // What is pointed at is drawn last, so it is never underneath.
+  const last = <T extends { id: string | null }>(all: T[]) => [...all].sort((a, b) => Number(on(a.id)) - Number(on(b.id)));
+  return (
+    <>
+      <svg ref={ref} width={s.w} height={s.h} viewBox={`0 0 ${s.w} ${s.h}`} role="img" aria-label={label} fontSize={FONT} className="block">
+        {g.ghost && <path d={path(to(box({ x: 0, y: 0, w: L, h: D })))} fill="none" stroke="#adb5bd" strokeDasharray="2 4" />}
+        <path d={g.pieces.map((p) => [p.outer, ...p.holes].map((l) => path(to(flip(l.pts)))).join("")).join("")} fill={wood ? "#f7ecdd" : "#eef1f0"} fillRule="evenodd" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+        {last(g.lines).map((l, i) => (
+          <path key={i} d={path(to(l.pts), !l.closed)} fill={l.closed ? "#fff" : "none"} stroke={on(l.id) ? LEAF : INK} strokeWidth={l.closed ? 1.5 : 1} />
+        ))}
+        {g.under.map((u, i) => (
+          <path key={i} d={u.shapes.map((p) => path(to(p))).join("")} fill={on(u.id) ? "#1f896422" : "none"} stroke={on(u.id) ? LEAF : SOFT} strokeWidth="1" strokeDasharray="4 2.5" />
+        ))}
+        {g.marks.filter((m) => m.later && m.box.w > 2).map((m, i) => (
+          <path key={i} d={path(to(box(m.box)))} fill="#c2373712" stroke={RED} strokeDasharray="5 4" />
+        ))}
+        {g.edges.map(({ id, side }) => {
+          const [a, b, c, d] = sides[side];
+          const flat = side === "back" || side === "face";
+          const [x1, y1, x2, y2] = flat ? [x, y + (side === "face" ? D * k : 0) + b, x + c * k, y + (side === "face" ? D * k : 0) + d] : [x + (side === "right" ? L * k : 0) + a, y, x + (side === "right" ? L * k : 0) + c, y + d * k];
+          return <line key={id + side} x1={x1} y1={y1} x2={x2} y2={y2} stroke={LEAF} strokeWidth={on(id) ? 5 : 3} />;
+        })}
+        {last(s.rules).map((r, i) => {
+          const c = on(r.id) ? LEAF : SOFT;
+          return (
+            <g key={i} stroke={c} strokeWidth={on(r.id) ? 1.75 : 1}>
+              {r.from.map(([a, b], j) => (
+                <line key={j} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} opacity={on(r.id) ? 0.7 : 0.3} strokeWidth="1" />
+              ))}
+              <line x1={r.a[0]} y1={r.a[1]} x2={r.b[0]} y2={r.b[1]} />
+              {r.ticks.map(([a, b], j) => (
+                <line key={j} x1={a - 3.5} y1={b + 3.5} x2={a + 3.5} y2={b - 3.5} strokeWidth="1.5" />
+              ))}
+            </g>
+          );
+        })}
+        {last(s.leads).map((l, i) => (
+          <g key={i} stroke={on(l.id) ? LEAF : SOFT} strokeWidth="1">
+            <line x1={l.a[0]} y1={l.a[1]} x2={l.b[0]} y2={l.b[1]} />
+            <circle cx={l.b[0]} cy={l.b[1]} r="1.75" fill={on(l.id) ? LEAF : SOFT} />
+          </g>
+        ))}
+        {last(s.labels).map((l, i) => (
+          <text key={i} x={l.x} y={l.y} dy="0.36em" textAnchor={l.start ? "start" : "middle"} transform={l.turned ? `rotate(-90 ${l.x} ${l.y})` : undefined} fontWeight={l.id && !on(l.id) && !l.later ? 500 : 600} fill={l.later ? RED : on(l.id) ? LEAF : INK} stroke="#fff" strokeWidth="3" strokeLinejoin="round" paintOrder="stroke">
+            {l.text}
+          </text>
+        ))}
+        {last(s.dots).map((p, i) => (
+          <g key={i} className="cursor-pointer" onClick={() => pointAt(g.top, p.id, "list")}>
+            <circle cx={p.x} cy={p.y} r="9" fill={p.later ? RED : on(p.id) ? LEAF : "#093b32"} stroke="#fff" strokeWidth="1.5" />
+            <text x={p.x} y={p.y} dy="0.36em" textAnchor="middle" fontSize={p.n.length > 1 ? 10 : 11} fontWeight="600" fill="#fff">
+              {p.n}
+            </text>
+          </g>
+        ))}
+      </svg>
+      {s.missed.length > 0 && <p className="sticky left-0 px-4 pb-3 text-[13px] text-ink-2">No room to label {s.missed.join("; ")}. Zoom in to see {s.missed.length > 1 ? "them" : "it"}.</p>}
+    </>
+  );
+}
+
+function Key({ d }: { d: Design }) {
+  const line = (dash: string, color: string, width = 1.5) => (
+    <svg width="26" height="8" aria-hidden>
+      <line x1="0" y1="4" x2="26" y2="4" stroke={color} strokeWidth={width} strokeDasharray={dash} />
+    </svg>
+  );
+  const f = Object.values(d.features);
+  const show = [
+    [true, line("", INK), "Cut"],
+    [f.some((x) => x.bar || x.joints), line("4 2.5", SOFT), "On the underside. Places are a guide"],
+    [f.some((x) => x.edge || x.bevel), line("", LEAF, 3), "Shaped edge"],
+    [f.some((x) => x.radius || x.ellipse || x.angled), line("2 4", "#adb5bd"), "Before the corners and ends are cut"],
+  ] as const;
+  return (
+    <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-ink-2">
+      {show.map(([yes, icon, text]) => yes && (
+        <li key={text} className="flex items-center gap-2">
+          {icon}
+          {text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function CuttingDrawing() {
+  const d = useStore((s) => s.design);
+  const pointed = useStore((s) => s.pointed);
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [zoom, setZoom] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const o = new ResizeObserver(() => setWidth(el.clientWidth));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  // Picking a line in the list brings its worktop into view.
+  useEffect(() => {
+    if (!pointed) return;
+    const card = document.getElementById(`drawing-${pointed.split(":")[0]}`);
+    card?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [pointed]);
+  const all = useMemo(() => {
+    const { tops } = layout(d);
+    return tops.map((t) => drawing(d, tops, t));
+  }, [d]);
+  const guide = wholeBoards(d);
+  const product = productOf(d.product);
+  const small = width < 700;
+  // The padding and border around each sheet.
+  const inner = Math.max(LEAST, width - (small ? 26 : 50)) * STEPS[zoom];
+  return (
+    <div className="flex h-full flex-col bg-room pt-[60px] md:pt-[88px]">
+      <div ref={ref} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-8 md:px-6 md:pb-24">
+        <div className="space-y-1.5">
+          <p>{guide ? "A guide for your fitter, in millimetres. We deliver whole boards." : "All sizes in millimetres, measured from the left and the back as you face each worktop."}</p>
+          <Key d={d} />
+        </div>
+        {width > 0 &&
+          all.map((g) => {
+            const waiting = g.marks.filter((m) => m.later).length;
+            const name = `${TOP_NAME[g.top]}, ${mm(g.length)} × ${mm(g.depth)} × ${d.thickness}mm`;
+            return (
+              <section key={g.top} id={`drawing-${g.top}`} aria-label={name} className="scroll-m-3 overflow-hidden rounded-lg border border-line bg-white">
+                <header className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-line px-4 py-2.5">
+                  <h2 className="text-base font-semibold">{TOP_NAME[g.top]}</h2>
+                  <p className="text-ink-2">
+                    {worktopName(product.name)}, {mm(g.length)} × {mm(g.depth)} × {d.thickness}mm
+                  </p>
+                </header>
+                {waiting > 0 && (
+                  <p className="flex items-center gap-2 bg-bad-soft px-4 py-2 font-semibold text-bad">
+                    <Icon name="warn" /> {waiting === 1 ? "One size is" : `${waiting} sizes are`} still to confirm. We cannot cut until you do.
+                  </p>
+                )}
+                {/* Reachable by keyboard, so the arrow keys can scroll it. */}
+                <div className="overflow-x-auto outline-offset-[-2px] outline-leaf" tabIndex={inner > width ? 0 : undefined}>
+                  <Sheet g={g} width={inner} wood={product.kind === "wood"} label={`Cutting drawing of ${name}. Every size is also in the list.`} />
+                </div>
+              </section>
+            );
+          })}
+      </div>
+      <div className={`absolute z-10 flex gap-2 ${small ? "right-3 bottom-6" : "right-6 bottom-6"}`}>
+        {([["Zoom out", "minus", -1], ["Zoom in", "plus", 1]] as const).filter(([, , by]) => !small || STEPS[zoom + by]).map(([label, icon, by]) => (
+          <button key={label} type="button" aria-label={label} title={label} disabled={!STEPS[zoom + by]} onClick={() => setZoom(zoom + by)} className="grid size-11 place-items-center rounded-lg bg-white shadow-float disabled:text-line-2">
+            <Icon name={icon} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+

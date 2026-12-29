@@ -4,7 +4,7 @@ import { CatmullRomCurve3 } from "three";
 import type { Box, Design, Features, Sink } from "@/lib/design";
 import type { Layout, Top } from "@/lib/layout";
 import { grooveColor } from "@/lib/looks";
-import { trimFor } from "@/lib/outline";
+import { barsAt, barSpan } from "@/lib/outline";
 import { boxOf, tapPoint } from "@/lib/rules";
 import { useStore } from "@/store";
 import { bowl, M, rim, tapCurvePoints, topMatrix, UNIT_TOP } from "./geometry";
@@ -102,20 +102,16 @@ function Grooves({ x, y, long, wide, z }: { x: number; y: number; long: number; 
   ));
 }
 
-/** Steel bars let into the underside, from front to back. */
-export function barsAt(t: Top, f: Features) {
-  const a = trimFor(f, "left") + 90;
-  const b = t.length - trimFor(f, "right") - 90;
-  const n = f.bar?.brackets ?? 0;
-  return n === 1 ? [(a + b) / 2] : n === 2 ? [a, b] : n === 3 ? [a, (a + b) / 2, b] : [];
-}
 function Bars({ top, f }: { top: Top; f: Features }) {
-  return barsAt(top, f).map((x) => (
-    <mesh key={x} position={[x * M, (top.depth / 2) * M, 0.0028]}>
-      <boxGeometry args={[0.05, (top.depth - 100) * M, 0.006]} />
-      <meshStandardMaterial color="#8f9598" roughness={0.4} metalness={0.8} />
-    </mesh>
-  ));
+  return barsAt(top, f).map((x) => {
+    const [a, b] = barSpan(top, f, x);
+    return (
+      <mesh key={x} position={[x * M, ((a + b) / 2) * M, 0.0028]}>
+        <boxGeometry args={[0.05, Math.max(1, b - a) * M, 0.006]} />
+        <meshStandardMaterial color="#8f9598" roughness={0.4} metalness={0.8} />
+      </mesh>
+    );
+  });
 }
 
 /** The glass is a little bigger than the hole it covers. */

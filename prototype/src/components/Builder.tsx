@@ -7,6 +7,7 @@ import { layout } from "@/lib/layout";
 import { featureLine, quote } from "@/lib/pricing";
 import { issues, needsJoin, ready, topOf, type Issue } from "@/lib/rules";
 import { fromLink, save, settled, STEPS, toLink, useStore, type View } from "@/store";
+import { CuttingDrawing } from "./CuttingDrawing";
 import { FallbackPlan } from "./FallbackPlan";
 import { FeaturesStep } from "./steps/Features";
 import { LayoutStep } from "./steps/Layout";
@@ -107,6 +108,9 @@ const float = "bg-white shadow-float";
 function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
   const s = useStore();
   const [lost, setLost] = useState(false);
+  const cutting = s.step === "review" && s.view === "cut";
+  const views = s.step === "review" ? [...VIEWS, { id: "cut" as const, label: small ? "Drawing" : "Cutting drawing" }] : VIEWS;
+  if ((no3d || lost) && s.step === "review") return <CuttingDrawing />;
   if (no3d || lost)
     return (
       <div className="flex h-full flex-col p-4">
@@ -128,8 +132,14 @@ function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
       <div className="absolute inset-0 touch-none">
         <Scene onLost={() => setLost(true)} />
       </div>
+      {/* Over the 3D rather than in its place, so going back to 3D is instant. */}
+      {cutting && (
+        <div className="absolute inset-0 z-10">
+          <CuttingDrawing />
+        </div>
+      )}
       <div role="group" aria-label="View" className={`absolute top-3 left-1/2 z-10 flex -translate-x-1/2 rounded-lg p-1 md:top-6 ${float}`}>
-        {VIEWS.map((v) => (
+        {views.map((v) => (
           <button key={v.id} type="button" aria-pressed={s.view === v.id} onClick={() => s.look(v.id)} className={`h-9 rounded-md px-3 text-sm font-semibold whitespace-nowrap md:h-10 md:px-4 ${s.view === v.id ? "bg-brand text-white" : "text-ink-2 hover:text-ink"}`}>
             {v.label}
           </button>
@@ -139,7 +149,7 @@ function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
         <Round label="Undo" icon="undo" onClick={s.undo} off={!s.past.length} />
         {!small && <Round label="Redo" icon="redo" onClick={s.redo} off={!s.future.length} />}
       </div>
-      {!small && (
+      {!small && !cutting && (
         <div className="absolute right-6 bottom-6 z-10 flex gap-2">
           <Round label="Zoom out" icon="minus" onClick={() => s.zoomBy(-1)} />
           <Round label="Zoom in" icon="plus" onClick={() => s.zoomBy(1)} />

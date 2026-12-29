@@ -11,7 +11,8 @@ export const STEPS: { id: Exclude<Step, "start">; label: string }[] = [
   { id: "features", label: "Features" },
   { id: "review", label: "Review" },
 ];
-export type View = "3d" | "plan" | "close";
+/** "cut" is the flat cutting drawing, on the Review step only. */
+export type View = "3d" | "plan" | "close" | "cut";
 export type Panel = FeatureId | "upstands" | null;
 
 const KEY = "how-worktop-design";
@@ -38,6 +39,8 @@ interface State {
   refit: number;
   zoom: { by: number; n: number };
   hasSaved: boolean;
+  /** The feature picked out on the cutting drawing and in the list: "A:sink". */
+  pointed: string | null;
   set: (next: Design | ((d: Design) => Design)) => void;
   hold: () => void;
   release: () => void;
@@ -59,7 +62,7 @@ interface State {
   checkSaved: () => void;
 }
 
-const VIEW_FOR: Record<Step, View> = { start: "3d", layout: "3d", material: "3d", measure: "plan", features: "3d", review: "3d" };
+const VIEW_FOR: Record<Step, View> = { start: "3d", layout: "3d", material: "3d", measure: "plan", features: "3d", review: "cut" };
 const VIEW_OF: Record<Exclude<Panel, null>, View> = {
   cut: "plan",
   edge: "close",
@@ -115,6 +118,7 @@ export const useStore = create<State>()((set, get) => {
     refit: 0,
     zoom: { by: 0, n: 0 },
     hasSaved: false,
+    pointed: null,
     set: (next) => {
       const { design, past, held } = get();
       const d = typeof next === "function" ? next(design) : next;
@@ -158,7 +162,7 @@ export const useStore = create<State>()((set, get) => {
       // Moving on keeps a feature that is finished, and drops one that is not.
       const { panel, design, top } = get();
       get().close(panel === "upstands" || (!!panel && ready(design.features[top], panel) && !issues(design).some((i) => i.target === panel && i.top === top)));
-      set({ step, view: VIEW_FOR[step], furthest: Math.max(get().furthest, stepNo(step)), refit: get().refit + 1 });
+      set({ step, pointed: null, view: VIEW_FOR[step], furthest: Math.max(get().furthest, stepNo(step)), refit: get().refit + 1 });
     },
     look: (view) => set({ view, refit: get().refit + 1 }),
     open: (panel, start) => {
@@ -196,6 +200,16 @@ export const useStore = create<State>()((set, get) => {
     checkSaved: () => set({ hasSaved: readSaved() !== null }),
   };
 });
+
+/** Picks out a feature on the drawing and in the list, or lets it go again. Then brings the other one into view. */
+export function pointAt(top: TopId, id: FeatureId, show: "list" | "drawing") {
+  const key = `${top}:${id}`;
+  const { pointed, view, look } = useStore.getState();
+  if (show === "drawing" && view !== "cut") look("cut");
+  else if (pointed === key) return useStore.setState({ pointed: null });
+  useStore.setState({ pointed: key });
+  if (show === "list") document.getElementById(`line-${top}-${id}`)?.scrollIntoView({ block: "nearest" });
+}
 
 /** The design as it would be ordered: without a feature that is still being filled in. */
 export const settled = (s: Pick<State, "design" | "before">) => s.before?.design ?? s.design;

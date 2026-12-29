@@ -27,7 +27,7 @@ import {
 import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, MODEL_RADIUS, modelOf, OIL_NAME, RADII, SERIES, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL, TOOLS } from "@/lib/features";
 import { meets } from "@/lib/joints";
 import { allowance, topIds, type Top } from "@/lib/layout";
-import { planTop, quote, upstandLengths, wholeBoards, type Offcut } from "@/lib/pricing";
+import { barPrice, planTop, quote, upstandLengths, wholeBoards, type Offcut } from "@/lib/pricing";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 import { Guide, GuideLink } from "./Guides";
@@ -415,9 +415,10 @@ function OilPanel() {
 }
 
 function BarPanel() {
-  const { f, patch } = useFeature("bar");
+  const { d, t, f, patch } = useFeature("bar");
   const name = useId();
   if (!f) return null;
+  const plan = planTop(t.length, t.depth, d);
   return (
     <Panel id="bar">
       <div className="space-y-2.5">
@@ -429,7 +430,7 @@ function BarPanel() {
             onChange={() => patch({ brackets: n })}
             title={`T-Bar Steel Reinforcement - ${n} ${n === 1 ? "Bracket" : "Brackets"}`}
             detail={n === 2 ? <span className="mt-1 inline-block rounded bg-[#f2c14e] px-1.5 py-0.5 text-xs font-semibold text-ink">Most popular</span> : undefined}
-            side={pounds(FEES.bars[n])}
+            side={pounds(barPrice(n, t, plan))}
           />
         ))}
       </div>

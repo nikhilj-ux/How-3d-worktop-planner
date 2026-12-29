@@ -109,6 +109,12 @@ export function upstandLengths(d: Design): number {
   return runs.reduce((a, r) => a + Math.ceil(r / long), 0);
 }
 
+/** T-bars cost more on a wider board. */
+export function barPrice(brackets: 1 | 2 | 3, t: Top, plan: TopPlan): number {
+  const width = plan.ok ? Math.max(...plan.pieces.map((p) => p.board.width)) : t.depth;
+  return FEES.bars.find((b) => width <= b.upTo)![brackets];
+}
+
 /** What the customer sees for one feature, worded as on the live builder. Null when it is not chosen. */
 export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.length, t.depth, d)): Line | null {
   const f = d.features[t.id];
@@ -139,7 +145,7 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.l
     case "oil":
       return f.oil?.coats ? line(Math.round((t.length / 1000) * FEES.oil[f.oil.coats]), OIL_NAME[f.oil.coats], f.oil.note) : null;
     case "bar":
-      return f.bar?.brackets ? line(FEES.bars[f.bar.brackets], `No. of brackets: ${f.bar.brackets}`, f.bar.note) : null;
+      return f.bar?.brackets ? line(barPrice(f.bar.brackets, t, plan), `No. of brackets: ${f.bar.brackets}`, f.bar.note) : null;
     case "ellipse": {
       const e = f.ellipse;
       if (!e?.ends.length) return null;
@@ -219,7 +225,8 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.l
   }
 }
 
-const ORDER: FeatureId[] = ["cut", "edge", "bevel", "oil", "bar", "ellipse", "radius", "hob", "sink", "holes", "joints", "irregular", "angled"];
+/** The order features are listed in, and numbered in on the cutting drawing. */
+export const ORDER: FeatureId[] = ["cut", "edge", "bevel", "oil", "bar", "ellipse", "radius", "hob", "sink", "holes", "joints", "irregular", "angled"];
 
 export function quote(d: Design): Quote {
   const groups: Group[] = [];

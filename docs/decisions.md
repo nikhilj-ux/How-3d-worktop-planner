@@ -55,6 +55,14 @@ Agreed on 29 December 2026, after white worktops got lost on the cream floor.
 ## Ordering
 
 - The review screen has Add to basket, Save and share, and Get a quote.
+- The review screen opens on the **cutting drawing**, as live's summary does: one flat, to-scale drawing per worktop.
+  3D, Plan and Close-up are one tap away. It is drawn from the same numbers as the 3D and the price.
+  - Sizes sit outside the worktop, measured from the left and the back, the way customers type them.
+  - Numbers on the drawing match the priced list. Picking one highlights the other.
+  - Solid lines are cuts, dashed lines are on the underside, red is a size the customer still has to confirm. A size
+    that is not confirmed is never drawn as a cut.
+  - Labels must never overlap. `lib/drawing.ts` places them, and `drawing.test.ts` checks crowded worktops.
+  - Next: a printable PDF for the workshop, one page per worktop.
 - We send a drawing for the customer to approve before anything is cut.
 
 ## Technology

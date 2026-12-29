@@ -77,7 +77,13 @@ export const FEES = {
   bevelPerMetre: 1200,
   oil: { 3: 2520, 5: 3600 },
   oilWas: { 3: 2800, 5: 4000 },
-  bars: { 1: 6500, 2: 9500, 3: 11500 },
+  /** By the width of the board. Its length and thickness do not change it. */
+  bars: [
+    { upTo: 620, 1: 4000, 2: 6500, 3: 7600 },
+    { upTo: 720, 1: 4500, 2: 6800, 3: 7800 },
+    { upTo: 960, 1: 5500, 2: 7500, 3: 9500 },
+    { upTo: Infinity, 1: 6500, 2: 9500, 3: 11500 },
+  ],
   ellipseEnd: 5950,
   radiusCorner: 2500,
   hobCutout: 6500,

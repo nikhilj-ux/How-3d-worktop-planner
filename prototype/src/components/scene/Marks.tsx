@@ -6,10 +6,10 @@ import { mm } from "@/lib/catalogue";
 import { TOP_NAME, type Design } from "@/lib/design";
 import { seamOf } from "@/lib/joints";
 import { at, type Layout, type Top } from "@/lib/layout";
+import { barsAt, barSpan } from "@/lib/outline";
 import { planTop } from "@/lib/pricing";
 import { boxOf, jointAt, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
-import { barsAt } from "./Fittings";
 import { M, UNIT_TOP } from "./geometry";
 import { JointMarks } from "./Joints";
 import { Label } from "./Labels";
@@ -113,7 +113,7 @@ export function FeaturePins({ design, layout, found }: { design: Design; layout:
     f.irregular?.items.forEach((c, i) => pin(`c${c.id}`, kind("irregular", c.id), c.shape === "circle" ? c.left : c.left + c.w / 2, t.depth - (c.shape === "circle" ? c.back : c.back + c.d / 2), 0.1, `Cut-out ${i + 1}`, { key: `${t.id}-cuts`, name: "Cut-out", n: i + 1 }));
     if (f.joints?.type)
       for (const s of f.joints.spots) {
-        const { a, b } = seamOf(layout.tops, t, s);
+        const { a, b } = seamOf(layout.tops, t, s, f);
         pin(`j${s}`, "pin", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.14, "Joint", { key: "joints", name: "Joint" });
       }
   }
@@ -197,9 +197,10 @@ export function PlacingMarks({ design, layout, found }: { design: Design; layout
       </>
     );
   if (panel === "bar")
-    return barsAt(t, f).map((x) => (
-      <group key={x}>{lines([[x - 25, 50], [x + 25, 50], [x + 25, t.depth - 50], [x - 25, t.depth - 50], [x - 25, 50]].map(([u, v]) => point(t, u, v, y)), false)}</group>
-    ));
+    return barsAt(t, f).map((x) => {
+      const [a, b] = barSpan(t, f, x);
+      return <group key={x}>{lines([[x - 25, a], [x + 25, a], [x + 25, b], [x - 25, b], [x - 25, a]].map(([u, v]) => point(t, u, v, y)), false)}</group>;
+    });
   if (panel === "edge" && f.edge?.profile)
     return f.edge.sides.map((s) => {
       // Just outside the edge, so it does not cover the profile.

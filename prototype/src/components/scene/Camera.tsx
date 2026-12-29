@@ -99,7 +99,7 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
       };
       if (panel === "joints") {
         // Both sides of each joint, seen from high up in front.
-        const seams = d.features[t.id].joints?.spots.map((s) => seamOf(l.tops, t, s)) ?? [];
+        const seams = d.features[t.id].joints?.spots.map((s) => seamOf(l.tops, t, s, d.features[t.id])) ?? [];
         for (const { a, b, into } of seams) for (const [u, v] of [a, b]) for (const n of [-240, 240]) add(u + into[0] * n, v + into[1] * n, y);
         if (!seams.length) for (const u of [0, t.length]) for (const v of [0, t.depth]) add(u, v, y);
         from = back.clone().multiplyScalar(-1.2).add(new Vector3(0, 2.6, 0));

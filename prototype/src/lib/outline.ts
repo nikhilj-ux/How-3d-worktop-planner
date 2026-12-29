@@ -128,6 +128,30 @@ export function trimFor(f: Features, end: "left" | "right") {
   return Math.max(corner, f.ellipse?.ends.includes(end) ? f.ellipse.depth : 0, taper);
 }
 
+/** How much angled cuts have taken off one side, at this distance along it. */
+export function taperAt(t: Top, f: Features, side: Side, along: number) {
+  const flat = side === "back" || side === "face";
+  const long = flat ? t.length : t.depth;
+  return (f.angled?.items ?? []).reduce((sum, a) => {
+    if (a.later || a.edge !== side || !a.corner) return sum;
+    const fromEnd = flat ? a.corner.endsWith("right") : a.corner.startsWith("back");
+    return sum + (a.depth * (fromEnd ? long - along : along)) / long;
+  }, 0);
+}
+/** Where a steel bar starts and ends, from the front: 50mm in from both edges, even where an angled cut has moved them. */
+export const barSpan = (t: Top, f: Features, x: number): [number, number] => {
+  const most = (side: Side) => Math.max(taperAt(t, f, side, x - 25), taperAt(t, f, side, x + 25));
+  return [most("face") + 50, t.depth - most("back") - 50];
+};
+
+/** Steel bars let into the underside, from front to back. */
+export function barsAt(t: Top, f: Features) {
+  const a = trimFor(f, "left") + 90;
+  const b = t.length - trimFor(f, "right") - 90;
+  const n = f.bar?.brackets ?? 0;
+  return n === 1 ? [(a + b) / 2] : n === 2 ? [a, b] : n === 3 ? [a, (a + b) / 2, b] : [];
+}
+
 export function outline(d: Design, t: Top): Piece[] {
   const { length: L, depth: D } = t;
   const f = d.features[t.id];

@@ -5,7 +5,7 @@ import { Line } from "@react-three/drei";
 import { useMemo } from "react";
 import { DoubleSide, Matrix4, Shape, Vector3 } from "three";
 import type { Design, JointType } from "@/lib/design";
-import { boardSeams, fixings, seamOf, type Seam } from "@/lib/joints";
+import { boardSeams, DOWEL, fixings, POCKET, seamOf, type Seam } from "@/lib/joints";
 import { at, type Layout, type Top } from "@/lib/layout";
 import { planTop } from "@/lib/pricing";
 import { jointAt } from "@/lib/rules";
@@ -15,14 +15,9 @@ import { Label } from "./Labels";
 
 const LEAF = "#1f8964";
 type P = [number, number];
-/** Half a bolt's pocket: a channel from the seam, with room at the end for the plate and nut. A bolt is 150mm long. */
-const POCKET: P[] = [[-8, 0], [-8, 56], [-21, 56], [-21, 92], [21, 92], [21, 56], [8, 56], [8, 0]];
 const ROD: P[] = [[-4, 0], [-4, 84], [4, 84], [4, 0]];
 const PLATE: P[] = [[-16, 60], [-16, 67], [16, 67], [16, 60]];
 const NUT: P[] = [[-8, 67], [-8, 77], [8, 77], [8, 67]];
-/** Half a dowel, across the seam. */
-const DOWEL: P[] = Array.from({ length: 25 }, (_, i) => [-28 * Math.cos((Math.PI * i) / 24), 28 * Math.sin((Math.PI * i) / 24)]);
-
 const shape = (pts: P[]) => {
   const s = new Shape();
   pts.forEach(([x, y], i) => (i ? s.lineTo(x * M, y * M) : s.moveTo(x * M, y * M)));
@@ -116,7 +111,7 @@ export function JointMarks({ design, layout }: { design: Design; layout: Layout 
       layout.tops.map((t) => {
         const f = design.features[t.id].joints;
         const u = t.id === active ? jointAt(planTop(t.length, t.depth, design)) : null;
-        return { t, type: f?.type ?? null, seams: f?.spots.map((s) => ({ spot: s, seam: seamOf(layout.tops, t, s) })) ?? [], boards: u === null ? [] : boardSeams(t, u) };
+        return { t, type: f?.type ?? null, seams: f?.spots.map((s) => ({ spot: s, seam: seamOf(layout.tops, t, s, f && design.features[t.id]) })) ?? [], boards: u === null ? [] : boardSeams(t, u) };
       }),
     [layout, design, active],
   );
