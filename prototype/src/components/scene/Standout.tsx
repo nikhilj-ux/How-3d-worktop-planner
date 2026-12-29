@@ -4,7 +4,7 @@
 import { Line } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import { CanvasTexture, SRGBColorSpace } from "three";
-import type { Design } from "@/lib/design";
+import { stuffOf, type Design, type TopId } from "@/lib/design";
 import type { Layout } from "@/lib/layout";
 import { outline, type Loop, type Piece } from "@/lib/outline";
 import type { View } from "@/store";
@@ -22,20 +22,22 @@ const LINE = { transparent: true, depthWrite: false, polygonOffset: true, polygo
 
 const loop = (l: Loop, z: number) => [...l.pts, l.pts[0]].map(([x, y]) => [x * M, y * M, z] as [number, number, number]);
 
-export function Outlines({ design, layout, dark, view }: { design: Design; layout: Layout; /** The worktop is a dark one. */ dark: boolean; view: View }) {
-  const color = dark ? LIGHT : DARK;
-  // Close up, the edge itself is what people are looking at, so the line steps back.
-  const opacity = view === "close" ? 0.3 : dark ? 0.75 : 0.65;
-  return layout.tops.map((t) => (
+export function Outlines({ design, layout, isDark, view }: { design: Design; layout: Layout; /** Whether a worktop is a dark one. */ isDark: (id: TopId) => boolean; view: View }) {
+  return layout.tops.map((t) => {
+    const dark = isDark(t.id);
+    // Close up, the edge itself is what people are looking at, so the line steps back.
+    const opacity = view === "close" ? 0.3 : dark ? 0.75 : 0.65;
+    return (
     <group key={t.id} matrixAutoUpdate={false} matrix={topMatrix(t)}>
       {outline(design, t).map((p, i) => (
         <group key={i}>
-          <Line points={loop(p.outer, design.thickness * M + 0.0015)} color={color} lineWidth={1.5} opacity={opacity} {...LINE} />
+          <Line points={loop(p.outer, stuffOf(design, t.id).thickness * M + 0.0015)} color={dark ? LIGHT : DARK} lineWidth={1.5} opacity={opacity} {...LINE} />
           {view === "3d" && <Line points={loop(p.outer, 0)} color={DARK} lineWidth={1} opacity={0.45} transparent depthWrite={false} />}
         </group>
       ))}
     </group>
-  ));
+    );
+  });
 }
 
 /** A soft shadow the shape of the worktop, corners and all, with sink and hob cut-outs left clear. */

@@ -3,11 +3,11 @@ import { Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import type { ReactNode } from "react";
 import { mm } from "@/lib/catalogue";
-import { TOP_NAME, type Design } from "@/lib/design";
+import { stuffOf, topName, type Design } from "@/lib/design";
 import { seamOf } from "@/lib/joints";
 import { at, type Layout, type Top } from "@/lib/layout";
 import { barsAt, barSpan } from "@/lib/outline";
-import { planTop } from "@/lib/pricing";
+import { planOf } from "@/lib/pricing";
 import { boxOf, jointAt, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
@@ -48,15 +48,15 @@ function Dim({ a, b, label, bad, t = 0.5 }: { a: P3; b: P3; label?: string; bad?
 
 export function NamePins({ design, layout }: { design: Design; layout: Layout }) {
   const small = useThree((s) => s.size.width < 700);
-  const y = UNIT_TOP + design.thickness * M;
   return layout.tops.map((t) => {
+    const y = UNIT_TOP + stuffOf(design, t.id).thickness * M;
     // Keep the name off the sink or hob when there is one in the middle.
     const busy = boxOf(design, t, "sink") ?? boxOf(design, t, "hob");
-    const j = jointAt(planTop(t.length, t.depth, design));
+    const j = jointAt(planOf(design, t));
     const mid = j !== null ? (t.metLeft + j) / 2 : (t.metLeft + t.length - t.metRight) / 2;
     const u = busy ? (busy.left + busy.w / 2 > t.length / 2 ? busy.left / 2 : (busy.left + busy.w + t.length) / 2) : mid;
     return (
-      <Label key={t.id} kind="pin" at={point(t, u, t.depth / 2, y)} text={small && t.id !== "I" ? t.id : TOP_NAME[t.id]} move="up" />
+      <Label key={t.id} kind="pin" at={point(t, u, t.depth / 2, y)} text={small && t.id !== "I" ? t.id : topName(design, t.id)} move="up" />
     );
   });
 }
@@ -65,20 +65,20 @@ export function SizeMarks({ design, layout, found }: { design: Design; layout: L
   const small = useThree((s) => s.size.width < 700);
   const view = useStore((s) => s.view);
   const active = useStore((s) => s.top);
-  const y = UNIT_TOP + design.thickness * M;
   return layout.tops
     .filter((t) => !small || t.id === active)
     .map((t) => {
+      const y = UNIT_TOP + stuffOf(design, t.id).thickness * M;
       const wrong = found.filter((i) => i.step === "measure" && i.top === t.id);
       const badLen = wrong.some((i) => i.field === "length");
       const badDep = wrong.some((i) => i.field === "depth");
       // On a phone the line runs along the worktop itself, with its label clear of the name.
-      const isle = t.id === "I";
+      const isle = t.free;
       const v = small ? (isle ? t.depth + 130 : t.depth / 2) : t.id === "A" && view === "plan" ? t.depth + 170 : -150;
       const nameAt = (t.metLeft + t.length - t.metRight) / 2 / t.length;
       const labelAt = !small || isle ? 0.5 : nameAt > 0.55 ? 0.25 : 0.8;
       const end = t.rightEnd === "open" ? t.length + 150 : -150;
-      const j = jointAt(planTop(t.length, t.depth, design));
+      const j = jointAt(planOf(design, t));
       return (
         <group key={t.id}>
           <Dim a={point(t, 0, v, y)} b={point(t, t.length, v, y)} label={`${mm(t.length)}mm`} bad={badLen} t={labelAt} />
@@ -95,13 +95,13 @@ export function SizeMarks({ design, layout, found }: { design: Design; layout: L
 }
 
 export function FeaturePins({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
-  const y = UNIT_TOP + design.thickness * M;
   const small = useThree((s) => s.size.width < 700);
   const active = useStore((s) => s.top);
   const out: ReactNode[] = [];
   // A phone only has room for one worktop's labels.
   for (const t of layout.tops.filter((x) => !small || x.id === active)) {
     const f = design.features[t.id];
+    const y = UNIT_TOP + stuffOf(design, t.id).thickness * M;
     const kind = (k: string, item?: number) => (found.some((i) => i.top === t.id && i.target === k && (item === undefined || i.item === item)) ? "bad" : "pin");
     const pin = (key: string, k: "bad" | "pin", u: number, v: number, up: number, text: string, group?: { key: string; name: string; n?: number }) =>
       out.push(<Label key={t.id + key} kind={k} at={point(t, u, v, y + up)} text={text} move="up" group={group} />);
@@ -125,7 +125,7 @@ export function PlacingMarks({ design, layout, found }: { design: Design; layout
   const panel = useStore((s) => s.panel);
   const active = useStore((s) => s.top);
   const small = useThree((s) => s.size.width < 700);
-  const y = UNIT_TOP + design.thickness * M + 0.003;
+  const y = UNIT_TOP + stuffOf(design, active).thickness * M + 0.003;
   const t = layout.tops.find((x) => x.id === active);
   if (!t || !panel) return null;
   const f = design.features[t.id];

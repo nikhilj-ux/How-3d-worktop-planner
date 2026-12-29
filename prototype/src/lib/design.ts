@@ -1,7 +1,8 @@
 import { FIRST_PRODUCT, isProduct, productOf, thicknesses, USUAL_DEPTH, usualThickness, type Thickness } from "./catalogue";
 import { CORNERS, EDGE, FIT_SERIES, modelOf, SERIES, SIDES, SPOTS } from "./features";
 
-export type Shape = "straight" | "l-left" | "l-right" | "u" | "galley";
+/** "single" is one worktop on its own, with no kitchen round it. */
+export type Shape = "straight" | "l-left" | "l-right" | "u" | "galley" | "single";
 export type TopId = "A" | "B" | "C" | "I";
 
 export interface Size {
@@ -95,12 +96,24 @@ export interface Features {
   angled: ({ items: Angle[] } & Noted) | null;
 }
 
-export interface Design {
-  shape: Shape;
-  island: boolean;
+/** What a worktop is made of. */
+export interface Stuff {
   /** The shop's name for it in links, such as walnut-worktop. */
   product: string;
   thickness: Thickness;
+}
+
+export interface Design {
+  shape: Shape;
+  island: boolean;
+  /** What every worktop is made of, unless `other` says different. */
+  product: string;
+  thickness: Thickness;
+  /**
+   * A different worktop for the one piece that stands apart: the island, or the second wall of a galley. Worktops that
+   * join always share one, because two thicknesses would not sit level. Null when everything is the same.
+   */
+  other: Stuff | null;
   sizes: Record<TopId, Size>;
   /** True once a size has been typed, so changing shape keeps it. */
   sized: boolean;
@@ -115,15 +128,31 @@ export interface Design {
 
 export const TOP_NAME: Record<TopId, string> = { A: "Worktop A", B: "Worktop B", C: "Worktop C", I: "Island" };
 
-export function defaultSizes(shape: Shape, product = FIRST_PRODUCT): Record<TopId, Size> {
+/** What to call a worktop. One on its own needs no letter. */
+export const topName = (d: Pick<Design, "shape">, id: TopId) => (d.shape === "single" ? "Your worktop" : TOP_NAME[id]);
+
+/** The worktop that joins no other, so it can be made of something else. */
+export const apart = (d: Pick<Design, "shape" | "island">): TopId | null => (d.shape === "single" ? null : d.shape === "galley" ? "B" : d.island ? "I" : null);
+/** What one worktop is made of. */
+export const stuffOf = (d: Design, id: TopId): Stuff => (d.other && apart(d) === id ? d.other : { product: d.product, thickness: d.thickness });
+export const isMixed = (d: Design) => !!d.other && !!apart(d);
+
+export function defaultSizes(shape: Shape, product = FIRST_PRODUCT, other = product, thickness?: Thickness): Record<TopId, Size> {
   const wide = shape === "u";
-  const { wall, island } = USUAL_DEPTH[productOf(product).kind];
-  return {
+  const { wall } = USUAL_DEPTH[productOf(product).kind];
+  const second = USUAL_DEPTH[productOf(other).kind];
+  const sizes = {
     A: { length: wide ? 4010 : 3005, depth: wall },
-    B: { length: shape === "galley" ? 3005 : 2405, depth: wall },
+    B: { length: shape === "galley" ? 3005 : 2405, depth: shape === "galley" ? second.wall : wall },
     C: { length: 2405, depth: wall },
-    I: wide ? { length: 1000, depth: wall } : { length: 1500, depth: island },
+    I: wide ? { length: 1000, depth: second.wall } : { length: 1500, depth: second.island },
   };
+  if (shape !== "single") return sizes;
+  // One worktop starts as a whole board, about 2 metres long, so there is nothing to cut.
+  const p = productOf(product);
+  const far = (b: { length: number; width: number }) => Math.abs(b.length - 2000) + Math.abs(b.width - wall) * 3;
+  const [b] = p.boards.filter((x) => x.inStock && x.thickness === (thickness ?? usualThickness(p))).sort((x, y) => far(x) - far(y));
+  return b ? { ...sizes, A: { length: b.length, depth: b.width } } : sizes;
 }
 
 export const noFeatures = (): Features => ({
@@ -148,6 +177,7 @@ export const newDesign = (): Design => ({
   island: true,
   product: FIRST_PRODUCT,
   thickness: 40,
+  other: null,
   sizes: defaultSizes("l-left"),
   sized: false,
   islandAt: null,
@@ -178,21 +208,42 @@ const suited = (product: string, f: Features): Features => {
   return next;
 };
 
-/** Another worktop, keeping the kitchen as it is. Sizes the customer has not typed move to the usual ones. */
-export function withProduct(d: Design, product: string): Design {
-  if (product === d.product) return d;
-  const p = productOf(product);
-  const { A, B, C, I } = d.features;
-  return {
-    ...d,
-    product,
-    thickness: thicknesses(p).includes(d.thickness) ? d.thickness : usualThickness(p),
-    sizes: d.sized ? d.sizes : defaultSizes(d.shape, product),
-    joinOk: [],
-    features: { A: suited(product, A), B: suited(product, B), C: suited(product, C), I: suited(product, I) },
-    upstands: d.upstands && !!p.upstand,
-  };
+const thick = (product: string, was: Thickness): Thickness => (thicknesses(productOf(product)).includes(was) ? was : usualThickness(productOf(product)));
+
+/** After a change of material: usual sizes unless some were typed, and only the features each worktop can have. */
+function refit(d: Design): Design {
+  const f = d.features;
+  const fit = (id: TopId) => suited(stuffOf(d, id).product, f[id]);
+  const next = { ...d, sizes: d.sized ? d.sizes : defaultSizes(d.shape, d.product, d.other?.product, d.thickness), joinOk: [], features: { A: fit("A"), B: fit("B"), C: fit("C"), I: fit("I") } };
+  return { ...next, upstands: next.upstands && hasUpstand(next) };
 }
+/** Whether there is a matching upstand for any worktop on a wall. */
+export const hasUpstand = (d: Design) => d.shape !== "single" && (!!productOf(d.product).upstand || (d.shape === "galley" && !!d.other && !!productOf(d.other.product).upstand));
+
+/** Another worktop, keeping the kitchen as it is. It changes the worktops made of the same stuff as `id`. */
+export function withProduct(d: Design, product: string, id: TopId = "A"): Design {
+  const was = stuffOf(d, id);
+  if (product === was.product) return d;
+  const next = { product, thickness: thick(product, was.thickness) };
+  return refit(d.other && apart(d) === id ? { ...d, other: next } : { ...d, ...next });
+}
+/** Lets the worktop that stands apart have its own material, or makes everything match again. */
+export const withOther = (d: Design, on: boolean): Design =>
+  on === !!d.other ? d : refit({ ...d, other: on ? { product: d.product, thickness: d.thickness } : null });
+/** One thickness for every worktop that shares a material with this one. */
+export const withThickness = (d: Design, thickness: Thickness, id: TopId): Design =>
+  d.other && apart(d) === id ? { ...d, other: { ...d.other, thickness }, joinOk: d.joinOk.filter((x) => x !== id) } : { ...d, thickness, joinOk: [] };
+export function withShape(d: Design, shape: Shape): Design {
+  if (shape === d.shape) return d;
+  const next = { ...d, shape, island: d.island && shape !== "galley" && shape !== "single", islandAt: null, joinOk: [] };
+  // The island's material is not the second wall's.
+  return refit(apart(next) && apart(next) !== apart(d) ? { ...next, other: null } : next);
+}
+/** One worktop on its own. */
+export const singleDesign = (product = FIRST_PRODUCT): Design => {
+  const thickness = usualThickness(productOf(product));
+  return { ...newDesign(), shape: "single", island: false, product, thickness, sizes: defaultSizes("single", product, product, thickness) };
+};
 
 /** Our usual distance from the front edge. The customer sees it as a distance from the back. */
 export const USUAL_FRONT: Record<SinkFit, number> = { under: 85, over: 60, belfast: 0 };
@@ -200,7 +251,7 @@ export const HOB_SIZE = { w: 560, d: 490, front: 60 };
 export const OWN_SINK = { w: 500, d: 400, radius: 15 };
 
 // ---------- reading a design from a link or from storage: never trust it ----------
-const SHAPES: Shape[] = ["straight", "l-left", "l-right", "u", "galley"];
+const SHAPES: Shape[] = ["straight", "l-left", "l-right", "u", "galley", "single"];
 const TOPS: TopId[] = ["A", "B", "C", "I"];
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {});
@@ -291,8 +342,11 @@ export function readDesign(raw: unknown): Design | null {
   const shape = o.shape as Shape;
   // Links made before there was a choice are Prime Oak.
   const product = isProduct(o.product) ? o.product : FIRST_PRODUCT;
-  const p = productOf(product);
-  const dflt = defaultSizes(shape, product);
+  const known = (v: unknown, id: string) => one(v, [...new Set(productOf(id).boards.map((b) => b.thickness))], usualThickness(productOf(id)));
+  const thickness = known(o.thickness, product);
+  const own = obj(o.other).product;
+  const other = isProduct(own) && shape !== "single" ? { product: own, thickness: known(obj(o.other).thickness, own) } : null;
+  const dflt = defaultSizes(shape, product, other?.product, thickness);
   const sizes = { ...dflt };
   for (const t of TOPS) {
     const s = obj(obj(o.sizes)[t]);
@@ -300,18 +354,22 @@ export function readDesign(raw: unknown): Design | null {
   }
   const at = o.islandAt ? obj(o.islandAt) : null;
   const f = obj(o.features);
-  return {
+  const d: Design = {
     shape,
     sizes,
-    island: o.island === true && shape !== "galley",
+    island: o.island === true && shape !== "galley" && shape !== "single",
     product,
-    thickness: one(o.thickness, [...new Set(p.boards.map((b) => b.thickness))], usualThickness(p)),
+    thickness,
+    other,
     sized: o.sized === true,
     islandAt: at ? { x: num(at.x, -9999, 9999, 0), z: num(at.z, -9999, 9999, 0) } : null,
     joinOk: some(o.joinOk, TOPS),
-    features: { A: suited(product, readFeatures(f.A)), B: suited(product, readFeatures(f.B)), C: suited(product, readFeatures(f.C)), I: suited(product, readFeatures(f.I)) },
-    upstands: o.upstands === true && !!p.upstand,
+    features: { A: readFeatures(f.A), B: readFeatures(f.B), C: readFeatures(f.C), I: readFeatures(f.I) },
+    upstands: o.upstands === true,
   };
+  for (const id of TOPS) d.features[id] = suited(stuffOf(d, id).product, d.features[id]);
+  d.upstands &&= hasUpstand(d);
+  return d;
 }
 
 /** The same design without its empty features, so links stay short. */

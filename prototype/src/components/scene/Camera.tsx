@@ -3,7 +3,7 @@ import { CameraControls } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { PerspectiveCamera, Vector3 } from "three";
-import type { Design, Shape } from "@/lib/design";
+import { stuffOf, type Design, type Shape } from "@/lib/design";
 import { seamOf } from "@/lib/joints";
 import { at, type Layout } from "@/lib/layout";
 import { boxOf } from "@/lib/rules";
@@ -14,6 +14,7 @@ const FROM: Record<Shape, [number, number, number]> = {
   "l-left": [4.58, 3.9, 5.32],
   "l-right": [-4.58, 3.9, 5.32],
   straight: [2.4, 3.1, 6],
+  single: [2, 3.4, 4.6],
   u: [1.4, 5.2, 5.6],
   galley: [6.2, 5.4, 1.6],
 };
@@ -65,7 +66,7 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
     if (!c || !(camera instanceof PerspectiveCamera) || size.width < 10 || size.height < 10) return;
     const { design: d, layout: l } = live.current;
     const small = size.width < 700;
-    const y = UNIT_TOP + d.thickness * M;
+    const y = UNIT_TOP + stuffOf(d, top).thickness * M;
     const pads: Pads = small ? { t: 64, r: 16, b: 34, l: 16 } : { t: 96, r: 56, b: 72, l: 56 };
     const up = new Vector3(0, 1, 0);
     const pts: Vector3[] = [];
@@ -123,7 +124,12 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
       }
     } else {
       from = new Vector3(...FROM[d.shape]);
-      if (small || d.shape === "straight") {
+      if (d.shape === "single") {
+        for (const t of l.tops) for (const [u, v] of [[0, 0], [t.length, 0], [t.length, t.depth], [0, t.depth]] as const) for (const up of [-0.12, 0.1]) {
+          const p = at(t, u, v);
+          P(p.x, y + up, p.z);
+        }
+      } else if (small || d.shape === "straight") {
         for (const t of l.tops)
           for (const [u, v] of [[0, 0], [t.length, 0], [t.length, t.depth], [0, t.depth]] as const) {
             const p = at(t, u, v);

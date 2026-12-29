@@ -6,7 +6,7 @@ import { TOP_NAME } from "./design";
 import { boardSeams, DOWEL, fixings, meets, POCKET, seamOf, type Seam } from "./joints";
 import type { Top } from "./layout";
 import { barsAt, barSpan, outline, type Piece } from "./outline";
-import { featureLine, ORDER, planTop } from "./pricing";
+import { featureLine, ORDER, planOf } from "./pricing";
 import { boxOf, jointAt, tapPoint } from "./rules";
 
 export type P = [number, number];
@@ -61,7 +61,7 @@ const UNPLACED: FeatureId[] = ["cut", "oil"];
 /** The number of each feature on one worktop. Cutting to size and oiling have no one place, so they have none. */
 export function numbers(d: Design, t: Top): Partial<Record<FeatureId, number>> {
   const out: Partial<Record<FeatureId, number>> = {};
-  const plan = planTop(t.length, t.depth, d);
+  const plan = planOf(d, t);
   let n = 0;
   for (const id of ORDER) if (!UNPLACED.includes(id) && featureLine(d, t, id, plan)) out[id] = ++n;
   return out;
@@ -219,7 +219,7 @@ export function drawing(d: Design, tops: Top[], t: Top): Drawing {
     const [from, to] = flat ? [p[0], q[0]] : [p[1], q[1]];
     joins.push({ side: flat ? "bottom" : m.spot === "middle-left" ? "left" : "right", from: Math.min(from, to), to: Math.max(from, to), text: `Joins ${TOP_NAME[m.other]}` });
   }
-  const u = jointAt(planTop(L, D, d));
+  const u = jointAt(planOf(d, t));
   if (u !== null) {
     under.push({ id: null, shapes: boardSeams(t, u).flatMap((s) => halves(s, "standard")) });
     marks.push({ id: null, n: "", text: "Two boards join here", dims: [{ side: "bottom", stops: [0, u, L] }], box: { x: u - 95, y: D / 2 - 1, w: 190, h: 2 }, beside: true });

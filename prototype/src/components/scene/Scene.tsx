@@ -3,7 +3,7 @@ import { Environment, Lightformer } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useMemo } from "react";
 import { NeutralToneMapping, PCFShadowMap } from "three";
-import { plain } from "@/lib/design";
+import { isMixed, plain, stuffOf, type TopId } from "@/lib/design";
 import { layout as makeLayout, type Layout } from "@/lib/layout";
 import { issues } from "@/lib/rules";
 import { useStore } from "@/store";
@@ -15,7 +15,7 @@ import { LabelLayer, LabelTracker } from "./Labels";
 import { FeaturePins, NamePins, PlacingMarks, SizeMarks } from "./Marks";
 import { AllUnits, Room } from "./Room";
 import { Outlines, PlanShadows } from "./Standout";
-import { Upstands, useClay, useSurface, Worktops } from "./Worktops";
+import { Upstands, useClay, useSurface, Worktops, type Finish } from "./Worktops";
 
 export function Lights({ layout, plan }: { layout: Layout; plan: boolean }) {
   const cx = ((layout.room.x0 + layout.room.x1) / 2) * M;
@@ -54,11 +54,17 @@ function Kitchen() {
   const panel = useStore((s) => s.panel);
   const layout = useMemo(() => makeLayout(design), [design]);
   const found = useMemo(() => issues(design), [design]);
-  const surface = useSurface(design.product);
+  const main = useSurface(design.product);
+  // The worktop that stands apart can be made of something else.
+  const second = useSurface(isMixed(design) ? design.other!.product : null);
   const clay = useClay();
-  const material = step === "layout" || !surface ? clay : surface.material;
+  const surfaceOf = (id: TopId) => (stuffOf(design, id) === design.other ? (second ?? main) : main);
   // Until the next picture arrives, the last worktop stays on show, cut edges and all.
-  const product = surface?.product ?? design.product;
+  const finish: Finish = (id) => {
+    const s = surfaceOf(id);
+    return { product: s?.product ?? stuffOf(design, id).product, material: step === "layout" || !s ? clay : s.material };
+  };
+  const single = design.shape === "single";
   const placing = step === "features" && !!panel && panel !== "upstands";
   const shown = useMemo(() => (step === "layout" ? { ...design, features: plain() } : design), [design, step]);
   return (
@@ -67,13 +73,13 @@ function Kitchen() {
       <Rig design={design} layout={layout} />
       <Lights layout={layout} plan={view === "plan"} />
       <Room layout={layout} plan={view === "plan"} />
-      <AllUnits layout={layout} design={shown} />
-      <Worktops design={shown} layout={layout} product={product} material={material} />
-      <Outlines design={shown} layout={layout} dark={step !== "layout" && !!surface?.dark} view={view} />
+      {!single && <AllUnits layout={layout} design={shown} />}
+      <Worktops design={shown} layout={layout} finish={finish} />
+      <Outlines design={shown} layout={layout} isDark={(id) => step !== "layout" && !!surfaceOf(id)?.dark} view={view} />
       {view === "plan" && <PlanShadows design={shown} layout={layout} />}
-      {step !== "layout" && design.upstands && <Upstands design={design} layout={layout} product={product} material={material} />}
+      {step !== "layout" && design.upstands && <Upstands design={design} layout={layout} finish={finish} />}
       {step !== "layout" && <Fittings design={design} layout={layout} />}
-      {(step === "layout" || step === "measure" || (step === "review" && view !== "close")) && <NamePins design={design} layout={layout} />}
+      {!single && (step === "layout" || step === "measure" || (step === "material" && isMixed(design)) || (step === "review" && view !== "close")) && <NamePins design={design} layout={layout} />}
       {step === "measure" && view !== "close" && <SizeMarks design={design} layout={layout} found={found} />}
       {step === "features" && !placing && view !== "close" && <FeaturePins design={design} layout={layout} found={found} />}
       {(step === "layout" || step === "measure") && <IslandHandle design={design} layout={layout} />}

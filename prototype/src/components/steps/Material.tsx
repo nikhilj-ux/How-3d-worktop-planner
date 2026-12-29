@@ -1,14 +1,66 @@
 "use client";
 import { useId, useState } from "react";
-import { Choice, Heading, Note } from "@/components/ui";
-import { CHECKED_ON, fromPrice, KIND_NAME, pounds, productOf, PRODUCTS, type Kind } from "@/lib/catalogue";
-import { withProduct } from "@/lib/design";
+import { Choice, Heading, Note, RadioCard } from "@/components/ui";
+import { CHECKED_ON, fromPrice, KIND_NAME, pounds, productOf, PRODUCTS, worktopName, type Kind } from "@/lib/catalogue";
+import { apart, isMixed, stuffOf, withOther, withProduct, type TopId } from "@/lib/design";
+import { nameTogether } from "@/lib/layout";
 import { useStore } from "@/store";
 
 const KINDS: Kind[] = ["wood", "compact", "laminate", "surface"];
 
+/** Everything the same, or the island (or the second wall of a galley) in something else. */
+function Mix({ second }: { second: TopId }) {
+  const d = useStore((s) => s.design);
+  const set = useStore((s) => s.set);
+  const top = useStore((s) => s.top);
+  const pickTop = useStore((s) => s.pickTop);
+  const name = useId();
+  const mixed = isMixed(d);
+  const same = (on: boolean) => {
+    set((x) => withOther(x, on));
+    // Start on the one that has just come free.
+    pickTop(on ? second : "A");
+  };
+  return (
+    <div className="space-y-2.5">
+      <fieldset className="grid grid-cols-2 gap-2">
+        <legend className="sr-only">Same worktop everywhere, or a choice for each</legend>
+        <RadioCard name={name} on={!mixed} onChange={() => same(false)} title="Same for every worktop" />
+        <RadioCard name={name} on={mixed} onChange={() => same(true)} title="Choose for each worktop" />
+      </fieldset>
+      {mixed && (
+        <>
+          <div role="group" aria-label="Which worktop are you choosing?" className="space-y-2">
+            {(["A", second] as TopId[]).map((id) => {
+              const { product, thickness } = stuffOf(d, id);
+              const on = (top === second) === (id === second);
+              return (
+                <button key={id} type="button" aria-pressed={on} onClick={() => pickTop(id)} className={`flex w-full items-center gap-3 rounded-lg p-2 pr-3.5 text-left ${on ? "border-2 border-leaf bg-leaf-soft" : "border border-line-2 bg-white hover:border-ink-3"}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/swatches/${product}.webp`} alt="" className="size-12 shrink-0 rounded-md object-cover" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{nameTogether(d, id)}</span>
+                    <span className="block text-[13px] leading-snug text-ink-2">
+                      {worktopName(productOf(product).name)}, {thickness}mm
+                    </span>
+                  </span>
+                  <span className="text-[13px] font-semibold text-leaf">{on ? "Choosing" : "Change"}</span>
+                </button>
+              );
+            })}
+          </div>
+          {d.shape !== "straight" && d.shape !== "galley" && <p className="text-[13px] text-ink-2">Worktops that join stay the same, so they sit level.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function MaterialStep() {
-  const chosen = useStore((s) => s.design.product);
+  const d = useStore((s) => s.design);
+  const top = useStore((s) => s.top);
+  const second = apart(d);
+  const chosen = stuffOf(d, top).product;
   const set = useStore((s) => s.set);
   const [find, setFind] = useState("");
   const name = useId();
@@ -16,10 +68,11 @@ export function MaterialStep() {
   const ofKind = PRODUCTS.filter((p) => p.kind === kind);
   const words = find.trim().toLowerCase();
   const shown = ofKind.filter((p) => p.name.toLowerCase().includes(words));
-  const pick = (id: string) => set((d) => withProduct(d, id));
+  const pick = (id: string) => set((x) => withProduct(x, id, top));
   return (
     <>
-      <Heading title="Which worktop material do you prefer?" text="Your kitchen updates as you pick. Zoom in to check the surface and the edges." />
+      <Heading title="Which worktop material do you prefer?" text={`Your ${d.shape === "single" ? "worktop" : "kitchen"} updates as you pick. Zoom in to check the surface and the edges.`} />
+      {second && <Mix second={second} />}
       <Choice
         label="Material type"
         pairs

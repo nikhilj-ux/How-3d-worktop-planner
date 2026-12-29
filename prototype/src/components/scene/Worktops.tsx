@@ -3,7 +3,7 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import { MeshStandardMaterial, TextureLoader, type Material } from "three";
 import { productOf } from "@/lib/catalogue";
-import type { Design, Side } from "@/lib/design";
+import { stuffOf, type Design, type Side, type TopId } from "@/lib/design";
 import { BEVEL, EDGE } from "@/lib/features";
 import type { Layout, Top } from "@/lib/layout";
 import { lookOf, type Look } from "@/lib/looks";
@@ -15,7 +15,7 @@ import { isDark, plainPicture, surfaceMaterial } from "./surface";
 const START: Record<string, [number, number]> = { A: [0, 1120], B: [1810, 640], C: [2790, 900], I: [880, 1080] };
 
 /** The chosen worktop, or null until its first picture arrives. The small picture shows first, then the sharp one. */
-export function useSurface(product: string) {
+export function useSurface(product: string | null) {
   const small = useThree((s) => s.size.width < 700);
   const max = useThree((s) => s.gl.capabilities.maxTextureSize);
   const smooth = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
@@ -23,6 +23,7 @@ export function useSurface(product: string) {
   const [shown, setShown] = useState<{ product: string; material: MeshStandardMaterial; /** The sharpest picture is in place. */ full: boolean; dark: boolean } | null>(null);
   const sharp = !small && max >= 8192;
   useEffect(() => {
+    if (!product) return;
     let live = true;
     const made: { dispose: () => void }[] = [];
     const look = lookOf(product);
@@ -46,8 +47,11 @@ export function useSurface(product: string) {
       setTimeout(() => made.forEach((x) => x.dispose()), 4000);
     };
   }, [product, sharp, smooth, invalidate]);
-  return shown;
+  return product ? shown : null;
 }
+
+/** What a worktop looks like: its product, for the cut edges, and its material. */
+export type Finish = (id: TopId) => { product: string; material: Material };
 
 export const useClay = () => useMemo(() => new MeshStandardMaterial({ color: "#a9d3c5", roughness: 0.62 }), []);
 
@@ -70,20 +74,21 @@ function edgesOf(design: Design, t: Top, look: Look): Edges {
   for (const s of f.bevel?.sides ?? []) out[s] = { top: { kind: "chamfer", size: BEVEL }, bottom: { kind: "chamfer", size: BEVEL } };
   if (look.front === "round") {
     // Rolled over at the front. An island is finished on both long sides.
-    const sides: Side[] = t.id === "I" ? ["face", "back"] : ["face"];
+    const sides: Side[] = t.free ? ["face", "back"] : ["face"];
     for (const s of sides) out[s] = { top: { kind: "round", size: 8 }, bottom: { kind: "round", size: 5 } };
   }
   return out;
 }
 
-export function Worktops({ design, layout, product, material }: { design: Design; layout: Layout; product: string; material: Material }) {
-  const look = useMemo(() => lookOf(product), [product]);
+export function Worktops({ design, layout, finish }: { design: Design; layout: Layout; finish: Finish }) {
   return layout.tops.map((t) => {
+    const { product, material } = finish(t.id);
+    const look = lookOf(product);
     const [x, y] = START[t.id];
     return (
       <group key={t.id} matrixAutoUpdate={false} matrix={topMatrix(t)}>
         {outline(design, t).map((s, i) => (
-          <Piece key={i} shape={s} edges={edgesOf(design, t, look)} thickness={design.thickness} start={[x + i * 1480, y + i * 200]} look={look} material={material} />
+          <Piece key={i} shape={s} edges={edgesOf(design, t, look)} thickness={stuffOf(design, t.id).thickness} start={[x + i * 1480, y + i * 200]} look={look} material={material} />
         ))}
       </group>
     );
@@ -91,14 +96,16 @@ export function Worktops({ design, layout, product, material }: { design: Design
 }
 
 /** A strip along every wall a worktop touches. */
-export function Upstands({ design, layout, product, material }: { design: Design; layout: Layout; product: string; material: Material }) {
-  const look = useMemo(() => lookOf(product), [product]);
-  const up = productOf(design.product).upstand;
-  if (!up) return null;
-  const y = UNIT_TOP + design.thickness * M;
+export function Upstands({ design, layout, finish }: { design: Design; layout: Layout; finish: Finish }) {
   return layout.tops
-    .filter((t) => t.id !== "I")
+    .filter((t) => !t.free)
     .map((t) => {
+      const { product, thickness } = stuffOf(design, t.id);
+      const up = productOf(product).upstand;
+      if (!up) return null;
+      const { material, product: shown } = finish(t.id);
+      const look = lookOf(shown);
+      const y = UNIT_TOP + thickness * M;
       const more = design.sizes.A.depth - up.thickness;
       const from = t.leftEnd === "stops" ? -more : 0;
       const to = t.length + (t.rightEnd === "stops" ? more : 0);

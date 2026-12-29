@@ -4,10 +4,10 @@
 import { Line } from "@react-three/drei";
 import { useMemo } from "react";
 import { DoubleSide, Matrix4, Shape, Vector3 } from "three";
-import type { Design, JointType } from "@/lib/design";
+import { stuffOf, type Design, type JointType } from "@/lib/design";
 import { boardSeams, DOWEL, fixings, POCKET, seamOf, type Seam } from "@/lib/joints";
 import { at, type Layout, type Top } from "@/lib/layout";
-import { planTop } from "@/lib/pricing";
+import { planOf } from "@/lib/pricing";
 import { jointAt } from "@/lib/rules";
 import { useStore } from "@/store";
 import { M, topMatrix, UNIT_TOP } from "./geometry";
@@ -105,17 +105,17 @@ const point = (t: Top, [u, v]: P, y: number): [number, number, number] => {
 export function JointMarks({ design, layout }: { design: Design; layout: Layout }) {
   const active = useStore((s) => s.top);
   const far = useStore((s) => s.view !== "close");
-  const y = UNIT_TOP + design.thickness * M + 0.003;
   const tops = useMemo(
     () =>
       layout.tops.map((t) => {
         const f = design.features[t.id].joints;
-        const u = t.id === active ? jointAt(planTop(t.length, t.depth, design)) : null;
+        const u = t.id === active ? jointAt(planOf(design, t)) : null;
         return { t, type: f?.type ?? null, seams: f?.spots.map((s) => ({ spot: s, seam: seamOf(layout.tops, t, s, f && design.features[t.id]) })) ?? [], boards: u === null ? [] : boardSeams(t, u) };
       }),
     [layout, design, active],
   );
   return tops.map(({ t, type, seams, boards }) => {
+    const y = UNIT_TOP + stuffOf(design, t.id).thickness * M + 0.003;
     const mine = t.id === active;
     /** Clear of the bolts, so the name never covers them. */
     const name = (s: Seam, n: number): P => [(s.a[0] + s.b[0]) / 2 + s.into[0] * n, (s.a[1] + s.b[1]) / 2 + s.into[1] * n];

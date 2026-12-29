@@ -1,6 +1,6 @@
 "use client";
 import { mm } from "@/lib/catalogue";
-import { TOP_NAME } from "@/lib/design";
+import { topName } from "@/lib/design";
 import { at, cornersOf, layout } from "@/lib/layout";
 import { outline } from "@/lib/outline";
 import { boxOf } from "@/lib/rules";
@@ -29,7 +29,7 @@ export function FallbackPlan() {
             ))}
             {hob && <path d={path([[hob.left, front], [hob.left + hob.w, front], [hob.left + hob.w, front + hob.d], [hob.left, front + hob.d]])} fill="#212529" />}
             <text x={mid.x} y={mid.z} fontSize="95" textAnchor="middle" fill="#212529">
-              {TOP_NAME[t.id]} {mm(t.length)}mm
+              {topName(d, t.id)} {mm(t.length)}mm
             </text>
           </g>
         );

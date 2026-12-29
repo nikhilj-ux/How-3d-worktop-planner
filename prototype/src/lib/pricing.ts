@@ -1,5 +1,5 @@
-import { FEES, productOf, sizeName, type Board, type Thickness } from "./catalogue";
-import { TOP_NAME, type Design, type FeatureId, type TopId } from "./design";
+import { FEES, productOf, sizeName, worktopName, type Board, type Upstand } from "./catalogue";
+import { stuffOf, topName, type Design, type FeatureId, type Stuff, type TopId } from "./design";
 import { CORNER_NAME, CORNERS, EDGE, FIT_NAME, JOINT_NAME, modelOf, OIL_NAME, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL } from "./features";
 import { allowance, layout, type Top } from "./layout";
 
@@ -20,11 +20,6 @@ export type TopPlan =
   | { ok: true; pieces: Piece[]; boards: number; offcuts: Offcut[] }
   | { ok: false; why: "too-long" | "too-deep"; longest: number; deepest: number };
 
-/** What the boards are made of: any design will do. */
-export interface Stuff {
-  product: string;
-  thickness: Thickness;
-}
 export const stock = (m: Stuff) => productOf(m.product).boards.filter((b) => b.inStock && b.thickness === m.thickness);
 /** Laminate is sold as whole boards. The customer's fitter cuts it, so we charge for no cutting. */
 export const wholeBoards = (m: Stuff) => productOf(m.product).kind === "laminate";
@@ -77,6 +72,11 @@ export function planTop(length: number, depth: number, m: Stuff): TopPlan {
   return best ? done(best.pieces) : { ok: false, why: "too-long", longest, deepest };
 }
 
+/** The boards for one worktop of a design. */
+export const planOf = (d: Design, t: Top) => planTop(t.length, t.depth, stuffOf(d, t.id));
+/** True when every worktop is laminate, so we cut nothing. */
+export const allWhole = (d: Design) => layout(d).tops.every((t) => wholeBoards(stuffOf(d, t.id)));
+
 export interface Line {
   /** The feature it came from, so it can be edited. */
   id?: FeatureId;
@@ -90,6 +90,10 @@ export interface Group {
   /** The boards, shown beside the title. */
   price: number | null;
   size?: string;
+  /** What it is made of. */
+  worktop?: string;
+  /** Laminate: whole boards, for a fitter to cut. */
+  whole?: boolean;
   lines: Line[];
 }
 export interface Quote {
@@ -100,13 +104,17 @@ export interface Quote {
   plans: Partial<Record<TopId, TopPlan>>;
 }
 
-/** How many upstands go along the walls. */
-export function upstandLengths(d: Design): number {
-  const long = productOf(d.product).upstand?.length ?? 3000;
-  const runs = layout(d)
-    .tops.filter((t) => t.id !== "I")
-    .map((t) => (t.leftEnd === "stops" || t.rightEnd === "stops" ? t.length + d.sizes.A.depth : t.length));
-  return runs.reduce((a, r) => a + Math.ceil(r / long), 0);
+/** The upstands along the walls: how many lengths of each kind. A worktop with no matching upstand gets none. */
+export function upstandsFor(d: Design): { up: Upstand; count: number; worktop: string }[] {
+  const out = new Map<string, { up: Upstand; count: number; worktop: string }>();
+  for (const t of layout(d).tops) {
+    const p = productOf(stuffOf(d, t.id).product);
+    if (t.free || !p.upstand) continue;
+    const run = t.leftEnd === "stops" || t.rightEnd === "stops" ? t.length + d.sizes.A.depth : t.length;
+    const now = out.get(p.id) ?? { up: p.upstand, count: 0, worktop: worktopName(p.name) };
+    out.set(p.id, { ...now, count: now.count + Math.ceil(run / p.upstand.length) });
+  }
+  return [...out.values()];
 }
 
 /** T-bars cost more on a wider board. */
@@ -116,9 +124,9 @@ export function barPrice(brackets: 1 | 2 | 3, t: Top, plan: TopPlan): number {
 }
 
 /** What the customer sees for one feature, worded as on the live builder. Null when it is not chosen. */
-export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.length, t.depth, d)): Line | null {
+export function featureLine(d: Design, t: Top, id: FeatureId, plan = planOf(d, t)): Line | null {
   const f = d.features[t.id];
-  const guide = wholeBoards(d);
+  const guide = wholeBoards(stuffOf(d, t.id));
   const line = (price: number, detail: string, note = ""): Line => ({ id, label: TOOL[id].title, price, detail: note.trim() ? `${detail} | Comment: ${note.trim()}` : detail });
   const at = (x: { left: number; back: number }) => `Position: ${x.left}mm from left, ${x.back}mm from back`;
   switch (id) {
@@ -235,13 +243,15 @@ export function quote(d: Design): Quote {
   let boards = 0;
 
   for (const t of layout(d).tops) {
-    const plan = planTop(t.length, t.depth, d);
+    const plan = planOf(d, t);
+    const stuff = stuffOf(d, t.id);
+    const whole = wholeBoards(stuff);
     plans[t.id] = plan;
     const lines: Line[] = [];
     if (plan.ok) {
       boards += plan.boards;
-      offcuts.push(...plan.offcuts.map((o) => ({ ...o, top: t.id })));
-      if (plan.pieces.length > 1 && wholeBoards(d)) lines.push({ label: "Joint", detail: "Your fitter joins the two boards", price: 0 });
+      if (!whole) offcuts.push(...plan.offcuts.map((o) => ({ ...o, top: t.id })));
+      if (plan.pieces.length > 1 && whole) lines.push({ label: "Joint", detail: "Your fitter joins the two boards", price: 0 });
       else if (plan.pieces.length > 1) lines.push({ label: TOOL.joints.title, detail: "Type: Butt joint | To make one long worktop", price: FEES.joint.standard * 2 });
     }
     for (const id of ORDER) {
@@ -250,17 +260,22 @@ export function quote(d: Design): Quote {
     }
     groups.push({
       id: t.id,
-      title: TOP_NAME[t.id],
+      title: topName(d, t.id),
+      worktop: worktopName(productOf(stuff.product).name),
+      whole,
       price: plan.ok ? plan.boards : null,
       size: plan.ok ? plan.pieces.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ") : undefined,
       lines,
     });
   }
-  const up = productOf(d.product).upstand;
-  if (d.upstands && up) {
-    const k = upstandLengths(d);
-    groups.push({ id: "finish", title: "Whole kitchen", price: null, lines: [{ label: "Upstands", detail: `${up.height}mm high | ${k} × ${up.length / 1000}M`, price: k * up.price }] });
-  }
+  const ups = d.upstands ? upstandsFor(d) : [];
+  if (ups.length)
+    groups.push({
+      id: "finish",
+      title: "Whole kitchen",
+      price: null,
+      lines: ups.map(({ up, count, worktop }) => ({ label: "Upstands", detail: `${ups.length > 1 ? `${worktop} | ` : ""}${up.height}mm high | ${count} × ${up.length / 1000}M`, price: count * up.price })),
+    });
 
   const total = groups.reduce((a, g) => a + (g.price ?? 0) + g.lines.reduce((b, l) => b + l.price, 0), 0);
   offcuts.sort((a, b) => b.length * b.width - a.length * a.width);
@@ -280,7 +295,7 @@ export function bestSaving(d: Design): Saving | null {
   const now = quote(d);
   let best: Saving | null = null;
   for (const t of layout(d).tops) {
-    for (const b of stock(d)) {
+    for (const b of stock(stuffOf(d, t.id))) {
       const length = b.length <= t.length && t.length - b.length <= 100 ? b.length : t.length;
       const depth = b.width <= t.depth && t.depth - b.width <= 30 ? b.width : t.depth;
       if (length === t.length && depth === t.depth) continue;

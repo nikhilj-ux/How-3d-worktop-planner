@@ -3,7 +3,7 @@
 import pc, { type MultiPolygon, type Ring } from "polygon-clipping";
 import type { Angle, Design, Features, Side } from "./design";
 import type { Top } from "./layout";
-import { planTop } from "./pricing";
+import { planOf } from "./pricing";
 import { boxOf, jointAt, tapPoint } from "./rules";
 
 export type P = [number, number];
@@ -192,7 +192,7 @@ export function outline(d: Design, t: Top): Piece[] {
   let shape: MultiPolygon = [[ring(pts)]];
   try {
     if (gone.length) shape = pc.difference(shape, ...gone.map((g) => [ring(g)]));
-    const j = jointAt(planTop(L, D, d));
+    const j = jointAt(planOf(d, t));
     if (j !== null) {
       const half = (a: number, b: number) => pc.intersection(shape, [ring([[a, -10], [b, -10], [b, D + 10], [a, D + 10]])]);
       shape = [...half(-10, j), ...half(j, L + 10)];

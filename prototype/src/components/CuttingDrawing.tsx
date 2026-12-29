@@ -3,10 +3,10 @@
 // What to measure and where labels go is worked out in lib/drawing.ts. This only draws it.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mm, productOf, worktopName } from "@/lib/catalogue";
-import { TOP_NAME, type Design } from "@/lib/design";
+import { stuffOf, topName, type Design } from "@/lib/design";
 import { drawing, FONT, sheet, type Drawing, type P, type Rect } from "@/lib/drawing";
 import { layout } from "@/lib/layout";
-import { wholeBoards } from "@/lib/pricing";
+import { allWhole, wholeBoards } from "@/lib/pricing";
 import { pointAt, useStore } from "@/store";
 import { Icon } from "./ui";
 
@@ -147,8 +147,7 @@ export function CuttingDrawing() {
     const { tops } = layout(d);
     return tops.map((t) => drawing(d, tops, t));
   }, [d]);
-  const guide = wholeBoards(d);
-  const product = productOf(d.product);
+  const guide = allWhole(d);
   const small = width < 700;
   // The padding and border around each sheet.
   const inner = Math.max(LEAST, width - (small ? 26 : 50)) * STEPS[zoom];
@@ -156,21 +155,24 @@ export function CuttingDrawing() {
     <div className="flex h-full flex-col bg-room pt-[60px] md:pt-[88px]">
       <div ref={ref} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-8 md:px-6 md:pb-24">
         <div className="space-y-1.5">
-          <p>{guide ? "A guide for your fitter, in millimetres. We deliver whole boards." : "All sizes in millimetres, measured from the left and the back as you face each worktop."}</p>
+          <p>{guide ? "A guide for your fitter, in millimetres. We deliver whole boards." : `All sizes in millimetres, measured from the left and the back as you face ${d.shape === "single" ? "the" : "each"} worktop.`}</p>
           <Key d={d} />
         </div>
         {width > 0 &&
           all.map((g) => {
             const waiting = g.marks.filter((m) => m.later).length;
-            const name = `${TOP_NAME[g.top]}, ${mm(g.length)} × ${mm(g.depth)} × ${d.thickness}mm`;
+            const stuff = stuffOf(d, g.top);
+            const product = productOf(stuff.product);
+            const name = `${topName(d, g.top)}, ${mm(g.length)} × ${mm(g.depth)} × ${stuff.thickness}mm`;
             return (
               <section key={g.top} id={`drawing-${g.top}`} aria-label={name} className="scroll-m-3 overflow-hidden rounded-lg border border-line bg-white">
                 <header className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-line px-4 py-2.5">
-                  <h2 className="text-base font-semibold">{TOP_NAME[g.top]}</h2>
+                  <h2 className="text-base font-semibold">{topName(d, g.top)}</h2>
                   <p className="text-ink-2">
-                    {worktopName(product.name)}, {mm(g.length)} × {mm(g.depth)} × {d.thickness}mm
+                    {worktopName(product.name)}, {mm(g.length)} × {mm(g.depth)} × {stuff.thickness}mm
                   </p>
                 </header>
+                {!guide && wholeBoards(stuff) && <p className="bg-soft px-4 py-2 text-ink-2">A guide for your fitter. This one comes as whole boards.</p>}
                 {waiting > 0 && (
                   <p className="flex items-center gap-2 bg-bad-soft px-4 py-2 font-semibold text-bad">
                     <Icon name="warn" /> {waiting === 1 ? "One size is" : `${waiting} sizes are`} still to confirm. We cannot cut until you do.

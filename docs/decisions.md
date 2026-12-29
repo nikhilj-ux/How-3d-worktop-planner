@@ -6,7 +6,11 @@ What has been agreed so far. If one changes, edit it here and say why.
 
 - **The worktop is the hero, not the room.** Units and walls are plain, and customers cannot change
   them. The units always show: there is no button to hide them (changed on 29 December 2026).
-- **Kitchen first.** Bathroom, Desk and Something else follow. All four are on the start screen.
+- **Kitchen first.** Bathroom, Desk and Something else follow. They are on the start screen, with
+  "Just one worktop".
+- **Just one worktop** (29 December 2026): for someone who needs a single piece. No kitchen and no Layout step. It
+  starts as a whole stock board, about 2 metres long, and its sizes are finished sizes. A product page can open it with
+  that worktop picked: `/?product=oak-worktop`.
 - **Kitchen shapes:** straight, L with a left corner, L with a right corner, U-shape and galley.
   Then we ask about an island. A galley has no room for one.
 - **Extras:** upstands and splashbacks, yes. Cabinets, no.
@@ -21,6 +25,10 @@ What has been agreed so far. If one changes, edit it here and say why.
 - Each one is made from House of Worktops' own photos, and checked beside its shop photo.
 - Changing worktop keeps the kitchen, moves untyped sizes to that material's usual ones, and drops features it
   cannot have.
+- **Mixing worktops** (29 December 2026): the Material screen offers "Same for every worktop" or "Choose for each
+  worktop". Worktops that join always share a material and a thickness, or the tops would not sit level. So only the
+  island, or the second wall of a galley, can differ. The design keeps it in `other`, and `stuffOf(d, id)` says what
+  any worktop is made of. **Never read `d.product` or `d.thickness` for one worktop.**
 
 ## Match the live builder
 
@@ -32,7 +40,7 @@ the few places the prototype differs. Features belong to one worktop at a time, 
 
 - Customers type wall measurements **or** pick a stock size.
 - Thickness is chosen on the measurements screen, for both routes, not with the material. It is the same
-  for every worktop.
+  for every worktop that shares a material.
 - We tell them when a slightly smaller size saves money, and what offcut they will get.
 - Longer than one board: offer a joint, or shortening it to one piece.
 

@@ -83,10 +83,13 @@ const LOOKS: Record<string, Partial<Look>> = {
   "black-sparkle-laminate": laminate("round", FINE, { rough: 0.3 }),
 };
 
+const made = new Map<string, Look>();
+/** The same object every time, so shapes are only worked out again when something changes. */
 export function lookOf(product: string): Look {
   const p = productOf(product);
-  if (p.kind === "wood") return wood(p.id);
-  return { picture: p.id, tile: BIG, edge: "through", rough: 0.5, ...LOOKS[p.id] };
+  const look = made.get(p.id) ?? (p.kind === "wood" ? wood(p.id) : { picture: p.id, tile: BIG, edge: "through" as const, rough: 0.5, ...LOOKS[p.id] });
+  made.set(p.id, look);
+  return look;
 }
 
 /** A drainage groove cuts through the surface, so it shows the wood or the core underneath, a little in shadow. */

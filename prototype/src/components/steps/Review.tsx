@@ -1,10 +1,10 @@
 "use client";
 import { Button, Heading, Icon, LinkButton } from "@/components/ui";
-import { pounds, productOf, worktopName } from "@/lib/catalogue";
-import { noFeatures, withFeature } from "@/lib/design";
+import { pounds } from "@/lib/catalogue";
+import { isMixed, noFeatures, withFeature } from "@/lib/design";
 import { numbers } from "@/lib/drawing";
 import { layout } from "@/lib/layout";
-import { quote, wholeBoards } from "@/lib/pricing";
+import { allWhole, quote } from "@/lib/pricing";
 import { pointAt, useStore } from "@/store";
 
 export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: () => void }) {
@@ -14,11 +14,14 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
   const pointed = useStore((s) => s.pointed);
   const q = quote(d);
   const { tops } = layout(d);
-  const off = wholeBoards(d) ? undefined : q.offcuts[0];
+  const off = q.offcuts[0];
+  const mixed = isMixed(d);
+  const names = [...new Set(q.groups.flatMap((g) => g.worktop ?? []))];
+  const someWhole = q.groups.some((g) => g.whole);
   const kept = !!off && !!d.features[off.top].cut?.keep;
   return (
     <>
-      <Heading title="Your Custom Worktop Summary" text={worktopName(productOf(d.product).name)} />
+      <Heading title="Your Custom Worktop Summary" text={names.join(" and ")} />
       <div className="divide-y divide-line border-y border-line">
         {q.groups.map((g) => {
           const t = tops.find((x) => x.id === g.id);
@@ -28,6 +31,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-base font-semibold">
                 {g.title}
+                {mixed && g.worktop && <span className="block text-sm font-normal">{g.worktop}</span>}
                 {g.size && <span className="block text-sm font-normal text-ink-2">Main cut: {g.size}</span>}
               </h2>
               {g.price !== null && <span className="font-semibold">{pounds(g.price)}</span>}
@@ -44,7 +48,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
                       <span className="block font-semibold">{l.label}</span>
                       <span className="block text-[13px] leading-snug whitespace-pre-line text-ink-2">{l.detail}</span>
                     </span>
-                    <span>{wholeBoards(d) && !l.price ? "Guide" : pounds(l.price)}</span>
+                    <span>{g.whole && !l.price ? "Guide" : pounds(l.price)}</span>
                   </>
                 );
                 const look = "-mx-2 flex gap-3 rounded-lg px-2 py-1.5 text-left";
@@ -60,7 +64,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
                   </li>
                 );
               })}
-              {!g.lines.length && <li className="text-ink-2">{wholeBoards(d) ? "Whole boards, for your fitter to cut" : "Stock size, no cutting needed"}</li>}
+              {!g.lines.length && <li className="text-ink-2">{g.whole ? "Whole boards, for your fitter to cut" : "Stock size, no cutting needed"}</li>}
             </ul>
           </section>
           );
@@ -82,7 +86,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
       )}
       <p className="flex gap-3">
         <Icon name="check" className="text-leaf" />
-        {wholeBoards(d) ? "We deliver whole boards. Your fitter cuts and joins them." : "We send you a drawing to approve before we cut anything."}
+        {allWhole(d) ? "We deliver whole boards. Your fitter cuts and joins them." : `We send you a drawing to approve before we cut anything.${someWhole ? " Laminate comes as whole boards, for your fitter to cut." : ""}`}
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Button kind="secondary" onClick={onSave}>

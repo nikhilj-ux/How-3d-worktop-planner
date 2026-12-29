@@ -1,6 +1,6 @@
 // Where every worktop sits in the room. Millimetres, no 3D code in here.
 // Room: x to the right along the back wall, z towards you. The back wall is z = 0.
-import type { Design, Shape, TopId } from "./design";
+import { apart, isMixed, topName, type Design, type Shape, type TopId } from "./design";
 
 export const WALL_GAP = 5; // solid wood, from the calculator
 export const AISLE = 1200; // between the two sides of a galley
@@ -22,24 +22,26 @@ export interface Top {
   /** How much of the front, from each end, another worktop meets. */
   metLeft: number;
   metRight: number;
+  /** Stands on its own, away from every wall. */
+  free: boolean;
 }
 
 export interface Layout {
   tops: Top[];
-  room: { x0: number; x1: number; z1: number; left: boolean; right: boolean; front: boolean };
+  room: { x0: number; x1: number; z1: number; left: boolean; right: boolean; front: boolean; back: boolean };
 }
 
-export const wallTops = (shape: Shape): TopId[] => (shape === "straight" ? ["A"] : shape === "u" ? ["A", "B", "C"] : ["A", "B"]);
+export const wallTops = (shape: Shape): TopId[] => (shape === "straight" || shape === "single" ? ["A"] : shape === "u" ? ["A", "B", "C"] : ["A", "B"]);
 export const topIds = (d: Pick<Design, "shape" | "island">): TopId[] => [
   ...wallTops(d.shape),
-  ...(d.island && d.shape !== "galley" ? (["I"] as TopId[]) : []),
+  ...(d.island && d.shape !== "galley" && d.shape !== "single" ? (["I"] as TopId[]) : []),
 ];
 
 export const corners = (shape: Shape) => (shape === "u" ? 2 : shape === "l-left" || shape === "l-right" ? 1 : 0);
 
 /** What comes off the wall length to give the finished length. */
 export function allowance(d: Pick<Design, "shape" | "sizes">, id: TopId): number {
-  if (id === "I") return 0;
+  if (id === "I" || d.shape === "single") return 0;
   if (id === "A") return d.shape === "u" ? WALL_GAP * 2 : WALL_GAP;
   return d.shape === "galley" ? WALL_GAP : WALL_GAP + d.sizes.A.depth;
 }
@@ -71,9 +73,14 @@ export function layout(d: Design): Layout {
       rightEnd: "open",
       metLeft: 0,
       metRight: 0,
+      free: false,
       ...t,
     });
 
+  if (d.shape === "single") {
+    push({ id: "A", origin: { x: 0, z: s.A.depth }, u: right, v: away, free: true });
+    return { tops, room: { x0: -450, x1: tops[0].length + 450, z1: s.A.depth, left: false, right: false, front: false, back: false } };
+  }
   const W = s.A.length;
   const DA = s.A.depth;
   const cornerRight = d.shape === "l-right";
@@ -99,7 +106,7 @@ export function layout(d: Design): Layout {
     push({ id: "B", origin: { x: WALL_GAP + len("B"), z: galleyFront }, u: left, v: toYou, rightEnd: "wall" });
   if (d.island && d.shape !== "galley") {
     const at = d.islandAt ?? islandHome(d);
-    push({ id: "I", origin: { x: at.x, z: at.z + s.I.depth }, u: right, v: away });
+    push({ id: "I", origin: { x: at.x, z: at.z + s.I.depth }, u: right, v: away, free: true });
   }
 
   const pts = tops.flatMap(cornersOf);
@@ -116,6 +123,7 @@ export function layout(d: Design): Layout {
       left: !cornerRight,
       right: hasRight,
       front: d.shape === "galley",
+      back: true,
     },
   };
 }
@@ -154,4 +162,14 @@ export function islandClearance(l: Layout): number | null {
     least = Math.min(least, dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz));
   }
   return Math.round(least);
+}
+
+const listed = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}` : n[0]);
+/** The worktops made of the same stuff as this one, named together: "Worktops A and B", or "Island". */
+export function nameTogether(d: Design, id: TopId): string {
+  const second = isMixed(d) ? apart(d) : null;
+  if (id === second) return topName(d, id);
+  const ids = topIds(d).filter((x) => x !== second);
+  if (ids.length === 1 || !ids.every((x) => x !== "I")) return ids.length === 1 ? topName(d, ids[0]) : "Every worktop";
+  return `Worktops ${listed(ids)}`;
 }

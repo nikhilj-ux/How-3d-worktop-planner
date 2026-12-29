@@ -5,6 +5,7 @@ import { readSaved, useStore } from "@/store";
 
 const CHOICES = [
   { id: "kitchen", src: "/start/kitchen.png", title: "Kitchen", text: "Worktops, islands and upstands", ready: true },
+  { id: "single", src: "/start/single.jpg", title: "Just one worktop", text: "Choose it, size it, add cut-outs", ready: true },
   { id: "bathroom", src: "/start/bathroom.jpg", title: "Bathroom", text: "Vanity tops for any basin", ready: false },
   { id: "desk", src: "/start/desk.jpg", title: "Desk", text: "Home office and study tops", ready: false },
   { id: "other", src: "/start/other.jpg", title: "Something else", text: "Shelves, tables, bars and more", ready: false },
@@ -12,6 +13,7 @@ const CHOICES = [
 
 export function Start() {
   const startNew = useStore((s) => s.startNew);
+  const startSingle = useStore((s) => s.startSingle);
   const load = useStore((s) => s.load);
   const hasSaved = useStore((s) => s.hasSaved);
   const checkSaved = useStore((s) => s.checkSaved);
@@ -21,13 +23,13 @@ export function Start() {
       <div className="mx-auto w-full max-w-[1344px]">
         <h1 className="text-2xl leading-snug font-semibold md:text-center md:text-[32px]">What are you building?</h1>
         <p className="mt-2 text-ink-2 md:text-center md:text-base">Design it in 3D, see the price as you go, and we cut it to fit.</p>
-        <div className="mt-6 grid grid-cols-2 gap-3 md:mt-10 md:gap-6 lg:grid-cols-4">
+        <div className="mt-6 grid grid-cols-2 gap-3 md:mt-10 md:gap-5 lg:grid-cols-5">
           {CHOICES.map((c) => (
             <button
               key={c.id}
               type="button"
               disabled={!c.ready}
-              onClick={startNew}
+              onClick={() => (c.id === "single" ? startSingle() : startNew())}
               className="flex flex-col overflow-hidden rounded-lg border border-line bg-white text-left transition-shadow enabled:hover:border-leaf enabled:hover:shadow-float"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

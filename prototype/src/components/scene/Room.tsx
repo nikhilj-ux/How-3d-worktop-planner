@@ -11,6 +11,8 @@ const WALL_H = 1.5;
 /** From above, tall walls lean over the worktops, so the plan uses low ones. */
 const PLAN_H = 0.03;
 const T = 0.1;
+/** One worktop on its own floats this far above the floor, so it has a shadow. */
+const DROP = 0.34;
 // The range runs from white to near black, so the room is a plain grey-green in between, never the colour of a worktop.
 const FLOOR = "#8c9691";
 const WALL = "#ced3d0";
@@ -34,11 +36,18 @@ function Wall({ at, size, facing, high }: { at: [number, number]; size: [number,
 
 export function Room({ layout, plan }: { layout: Layout; plan: boolean }) {
   const high = plan ? PLAN_H : WALL_H;
-  const { x0, x1, z1, left, right, front } = layout.room;
+  const { x0, x1, z1, left, right, front, back } = layout.room;
   const a = x0 * M;
   const b = x1 * M;
   const z = z1 * M;
   const w = b - a;
+  if (!back)
+    return (
+      <mesh position={[(a + b) / 2, UNIT_TOP - DROP - 0.03, z / 2]} receiveShadow>
+        <boxGeometry args={[w, 0.06, z + 0.9]} />
+        <meshStandardMaterial color={FLOOR} roughness={0.9} />
+      </mesh>
+    );
   return (
     <group>
       <mesh position={[(a + b) / 2, -0.03, z / 2 - T / 2]} receiveShadow>
@@ -71,7 +80,7 @@ const PLINTH_C = "#8a938f";
 /** Plain units under one worktop. No lids, so a sink bowl shows through the cut-out. */
 function Units({ top, hideCorner, trim }: { top: Top; hideCorner: { left: number; right: number }; trim: { left: number; right: number } }) {
   const matrix = useMemo(() => topMatrix(top, 0), [top]);
-  const isle = top.id === "I";
+  const isle = top.free;
   const over = 0.02;
   // Doors start where the other run's units stop.
   const l = hideCorner.left ? hideCorner.left * M - over : isle || top.leftEnd === "open" ? over + trim.left * M : top.leftEnd === "stops" ? -over : 0;

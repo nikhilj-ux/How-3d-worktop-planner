@@ -2,7 +2,7 @@
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
-import { withFeature, type Design } from "@/lib/design";
+import { stuffOf, withFeature, type Design } from "@/lib/design";
 import { islandClearance, islandHome, layout as makeLayout, toLocal, type Layout, type Top } from "@/lib/layout";
 import { boxOf, WALKWAY, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
@@ -117,7 +117,7 @@ export function PlacingHandles({ design, layout, found }: { design: Design; layo
   const top = layout.tops.find((t) => t.id === active);
   if (!top || !panel) return null;
   const f = design.features[top.id];
-  const y = UNIT_TOP + design.thickness * M;
+  const y = UNIT_TOP + stuffOf(design, top.id).thickness * M;
   const bad = (item?: number) => found.some((i) => i.target === panel && i.top === top.id && i.item === item);
   const things: [string, Thing][] = [];
 
@@ -172,7 +172,7 @@ export function IslandHandle({ design, layout }: { design: Design; layout: Layou
   const set = useStore((s) => s.set);
   const pickTop = useStore((s) => s.pickTop);
   const top = layout.tops.find((t) => t.id === "I");
-  const y = UNIT_TOP + design.thickness * M;
+  const y = UNIT_TOP + stuffOf(design, "I").thickness * M;
   const was = useRef({ x: 0, z: 0 });
   const down = useSurfaceDrag(
     y,

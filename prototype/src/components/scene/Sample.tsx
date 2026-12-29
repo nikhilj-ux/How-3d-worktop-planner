@@ -63,7 +63,7 @@ function Board({ product, view }: { product: string; view: SampleView }) {
         <planeGeometry args={[12, 12]} />
         <meshStandardMaterial color="#e9eaeb" roughness={0.9} />
       </mesh>
-      {surface && <Worktops design={design} layout={layout} product={surface.product} material={surface.material} />}
+      {surface && <Worktops design={design} layout={layout} finish={() => surface} />}
       <group scale={M} />
     </>
   );

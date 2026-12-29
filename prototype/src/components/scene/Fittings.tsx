@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo } from "react";
 import { CatmullRomCurve3 } from "three";
-import type { Box, Design, Features, Sink } from "@/lib/design";
+import { stuffOf, type Box, type Design, type Features, type Sink } from "@/lib/design";
 import type { Layout, Top } from "@/lib/layout";
 import { grooveColor } from "@/lib/looks";
 import { barsAt, barSpan } from "@/lib/outline";
@@ -64,8 +64,8 @@ function SinkModel({ sink, box, top, thickness }: { sink: Sink; box: Box; top: T
         </mesh>
       </group>
       {tap && <Tap at={[tap.left * M, (top.depth - tap.back) * M, thickness * M]} />}
-      {sink.grooveLeft && <Grooves x={box.left - sink.grooveLeft / 2 - 15} y={front + d / 2} long={sink.grooveLeft - 30} wide={d} z={thickness} />}
-      {sink.grooveRight && <Grooves x={box.left + w + sink.grooveRight / 2 + 15} y={front + d / 2} long={sink.grooveRight - 30} wide={d} z={thickness} />}
+      {sink.grooveLeft && <Grooves top={top} x={box.left - sink.grooveLeft / 2 - 15} y={front + d / 2} long={sink.grooveLeft - 30} wide={d} z={thickness} />}
+      {sink.grooveRight && <Grooves top={top} x={box.left + w + sink.grooveRight / 2 + 15} y={front + d / 2} long={sink.grooveRight - 30} wide={d} z={thickness} />}
     </>
   );
 }
@@ -91,8 +91,8 @@ function Tap({ at }: { at: [number, number, number] }) {
 }
 
 /** Drainage grooves, drawn as lines just above the worktop, in the colour of what is under its surface. */
-function Grooves({ x, y, long, wide, z }: { x: number; y: number; long: number; wide: number; z: number }) {
-  const color = useStore((s) => grooveColor(s.design.product));
+function Grooves({ top, x, y, long, wide, z }: { top: Top; x: number; y: number; long: number; wide: number; z: number }) {
+  const color = useStore((s) => grooveColor(stuffOf(s.design, top.id).product));
   const n = 7;
   return Array.from({ length: n }, (_, i) => (
     <mesh key={i} position={[x * M, (y - wide / 2 + (wide * (i + 0.5)) / n) * M, z * M + 0.0004]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.04]}>
@@ -145,12 +145,13 @@ function HobModel({ hob, front, thickness }: { hob: Box; front: number; thicknes
 export function Fittings({ design, layout }: { design: Design; layout: Layout }) {
   return layout.tops.map((t) => {
     const f = design.features[t.id];
+    const { thickness } = stuffOf(design, t.id);
     const sink = boxOf(design, t, "sink");
     const hob = boxOf(design, t, "hob");
     return (
       <group key={t.id} matrixAutoUpdate={false} matrix={topMatrix(t, UNIT_TOP)}>
-        {f.sink && sink && sink.w > 20 && sink.d > 20 && <SinkModel sink={f.sink} box={sink} top={t} thickness={design.thickness} />}
-        {hob && hob.w > 20 && hob.d > 20 && <HobModel hob={hob} front={t.depth - hob.back - hob.d} thickness={design.thickness} />}
+        {f.sink && sink && sink.w > 20 && sink.d > 20 && <SinkModel sink={f.sink} box={sink} top={t} thickness={thickness} />}
+        {hob && hob.w > 20 && hob.d > 20 && <HobModel hob={hob} front={t.depth - hob.back - hob.d} thickness={thickness} />}
         <Bars top={t} f={f} />
       </group>
     );

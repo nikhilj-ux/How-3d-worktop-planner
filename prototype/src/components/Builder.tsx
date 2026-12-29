@@ -2,11 +2,11 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button, Icon, LinkButton } from "@/components/ui";
-import { pounds } from "@/lib/catalogue";
+import { isProduct, pounds } from "@/lib/catalogue";
 import { layout } from "@/lib/layout";
 import { featureLine, quote } from "@/lib/pricing";
 import { issues, needsJoin, ready, topOf, type Issue } from "@/lib/rules";
-import { fromLink, save, settled, STEPS, toLink, useStore, type View } from "@/store";
+import { fromLink, save, settled, stepsFor, toLink, useStore, type View } from "@/store";
 import { CuttingDrawing } from "./CuttingDrawing";
 import { FallbackPlan } from "./FallbackPlan";
 import { FeaturesStep } from "./steps/Features";
@@ -18,7 +18,7 @@ import { Start } from "./steps/Start";
 
 const Scene = dynamic(() => import("./scene/Scene"), {
   ssr: false,
-  loading: () => <p className="grid h-full place-items-center text-ink-2">Loading your kitchen…</p>,
+  loading: () => <p className="grid h-full place-items-center text-ink-2">Loading your design…</p>,
 });
 
 const query = "(max-width: 899px)";
@@ -195,7 +195,7 @@ function useFooter(openBasket: () => void): Footer {
   if (s.step === "material")
     return sizes.some((i) => i.noBoard)
       ? { note: "Next, change a size or the thickness", big: "", label: "Add measurements", act: () => s.go("measure") }
-      : { note: "Estimate for this layout, inc. VAT", big: total, label: "Add measurements", act: () => s.go("measure") };
+      : { note: d.shape === "single" ? "Total so far, inc. VAT" : "Estimate for this layout, inc. VAT", big: total, label: d.shape === "single" ? "Choose the size" : "Add measurements", act: () => s.go("measure") };
   if (s.step === "measure") {
     if (sizes.length) return { note: "Fix the size to carry on", big: "", label: "Add features", off: true };
     if (joins.length)
@@ -228,9 +228,15 @@ export function Builder() {
   const [folded, setFolded] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const footer = useFooter(() => setDialog("basket"));
-  const load = s.load;
+  const { load, startSingle } = s;
 
   useEffect(() => {
+    // A product page can open the builder on one worktop: /?product=oak-worktop
+    const asked = new URLSearchParams(location.search).get("product");
+    if (asked && !fromLink(location.hash)) {
+      history.replaceState(null, "", location.pathname);
+      startSingle(isProduct(asked) ? asked : undefined);
+    }
     const open = () => {
       const d = fromLink(location.hash);
       if (!d) return;
@@ -240,17 +246,20 @@ export function Builder() {
     open();
     addEventListener("hashchange", open);
     return () => removeEventListener("hashchange", open);
-  }, [load]);
+  }, [load, startSingle]);
   useEffect(() => {
     scroller.current?.scrollTo(0, 0);
   }, [s.step, s.panel, s.guide]);
 
-  const at = STEPS.findIndex((x) => x.id === s.step);
+  const steps = stepsFor(s.design);
+  const at = steps.findIndex((x) => x.id === s.step);
+  // Counted along every step, including any this design skips.
+  const skipped = 5 - steps.length;
   const home = () => {
     s.close(false);
     useStore.setState({ step: "start" });
   };
-  const back = () => (s.guide ? s.showGuide(false) : s.panel ? s.close(false) : at <= 0 ? home() : s.go(STEPS[at - 1].id));
+  const back = () => (s.guide ? s.showGuide(false) : s.panel ? s.close(false) : at <= 0 ? home() : s.go(steps[at - 1].id));
 
   const header = (
     <header className="flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-line bg-white px-4 md:h-[72px] md:px-8">
@@ -267,14 +276,14 @@ export function Builder() {
       {at >= 0 &&
         (small ? (
           <p className="font-semibold">
-            Step {at + 1} of 5: {STEPS[at].label}
+            Step {at + 1} of {steps.length}: {steps[at].label}
           </p>
         ) : (
           <nav aria-label="Steps">
             <ol className="flex gap-1 lg:gap-3">
-              {STEPS.map((x, i) => (
+              {steps.map((x, i) => (
                 <li key={x.id}>
-                  <button type="button" disabled={i > s.furthest} aria-current={i === at ? "step" : undefined} onClick={() => s.go(x.id)} className={`flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm ${i === at ? "font-semibold" : "text-ink-2 enabled:hover:text-ink disabled:text-ink-3"}`}>
+                  <button type="button" disabled={i + skipped > s.furthest} aria-current={i === at ? "step" : undefined} onClick={() => s.go(x.id)} className={`flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm ${i === at ? "font-semibold" : "text-ink-2 enabled:hover:text-ink disabled:text-ink-3"}`}>
                     <span className={`grid size-6 place-items-center rounded-full text-xs font-semibold ${i === at ? "bg-brand text-white" : i < at ? "bg-leaf-soft text-leaf" : "bg-fill"}`}>{i < at ? <Icon name="check" size={14} /> : i + 1}</span>
                     {x.label}
                   </button>
@@ -310,13 +319,13 @@ export function Builder() {
       ) : (
         <main className="flex min-h-0 flex-1 flex-col min-[900px]:flex-row">
           {small && (
-            <div aria-hidden className="grid shrink-0 grid-cols-5 gap-1 bg-white px-4 py-2">
-              {STEPS.map((x, i) => (
+            <div aria-hidden className="grid shrink-0 auto-cols-fr grid-flow-col gap-1 bg-white px-4 py-2">
+              {steps.map((x, i) => (
                 <span key={x.id} className={`h-1 rounded-full ${i <= at ? "bg-leaf" : "bg-fill"}`} />
               ))}
             </div>
           )}
-          <section aria-label="Your kitchen" className={`relative min-h-0 bg-room ${small ? (folded ? "flex-1" : "h-[42%] shrink-0") : "min-w-0 flex-1"}`}>
+          <section aria-label="Your design" className={`relative min-h-0 bg-room ${small ? (folded ? "flex-1" : "h-[42%] shrink-0") : "min-w-0 flex-1"}`}>
             <Viewport small={small} no3d={!canDraw} />
           </section>
           <section aria-label="Your choices" className={`flex min-h-0 flex-col bg-white ${small ? `z-20 -mt-4 rounded-t-2xl shadow-float ${folded ? "" : "flex-1"}` : "w-[440px] shrink-0 border-l border-line"}`}>

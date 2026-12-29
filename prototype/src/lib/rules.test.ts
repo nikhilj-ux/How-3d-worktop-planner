@@ -4,7 +4,7 @@ import { newDesign, defaultSizes, readDesign, slim, withFeature, HOB_SIZE, type 
 import { EDGES, SERIES } from "./features";
 import { at, finishedLength, islandClearance, layout, toLocal } from "./layout";
 import { outline } from "./outline";
-import { bestSaving, featureLine, planTop, quote, upstandLengths } from "./pricing";
+import { bestSaving, featureLine, planTop, quote, upstandsFor } from "./pricing";
 import { issues, nearestLeft, needsJoin, place, ready, roomFor, topOf } from "./rules";
 
 const note = "";
@@ -192,8 +192,8 @@ describe("layouts", () => {
     });
   }
   it("counts upstands in 3 m lengths", () => {
-    expect(upstandLengths(newDesign())).toBe(2);
-    expect(upstandLengths({ ...newDesign(), shape: "u", sizes: defaultSizes("u") })).toBe(4);
+    expect(upstandsFor(newDesign())[0].count).toBe(2);
+    expect(upstandsFor({ ...newDesign(), shape: "u", sizes: defaultSizes("u") })[0].count).toBe(4);
   });
 });
 

@@ -1,12 +1,15 @@
 "use client";
 import { useId, type ReactNode } from "react";
 import { Choice, Comment, Field, Fields, Group, Heading, Icon, LinkButton, Note, Problem, RadioCard, Tick, Tip, Toggle } from "@/components/ui";
-import { FEES, pounds, productOf, sizeName } from "@/lib/catalogue";
+import { FEES, pounds, sizeName } from "@/lib/catalogue";
 import {
   allows,
   HOB_SIZE,
   OWN_SINK,
-  TOP_NAME,
+  apart,
+  hasUpstand,
+  stuffOf,
+  topName,
   USUAL_FRONT,
   withFeature,
   type Angle,
@@ -27,7 +30,7 @@ import {
 import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, MODEL_RADIUS, modelOf, OIL_NAME, RADII, SERIES, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL, TOOLS } from "@/lib/features";
 import { meets } from "@/lib/joints";
 import { allowance, topIds, type Top } from "@/lib/layout";
-import { barPrice, planTop, quote, upstandLengths, wholeBoards, type Offcut } from "@/lib/pricing";
+import { allWhole, barPrice, planOf, quote, upstandsFor, wholeBoards, type Offcut } from "@/lib/pricing";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 import { Guide, GuideLink } from "./Guides";
@@ -89,7 +92,7 @@ function begin(d: Design, t: Top, id: FeatureId): Design {
 
 // ---------- the list of tools ----------
 
-const boardName = (d: Design, t: Top) => sizeName(t.length, t.depth, d.thickness);
+const boardName = (d: Design, t: Top) => sizeName(t.length, t.depth, stuffOf(d, t.id).thickness);
 
 export function FeatureList() {
   const d = useStore((s) => s.design);
@@ -100,8 +103,9 @@ export function FeatureList() {
   const t = topOf(d, top)!;
   const found = issues(d).filter((i) => i.step === "features");
   const q = quote(d);
-  const guide = wholeBoards(d);
-  const upstand = productOf(d.product).upstand;
+  const guide = allWhole(d);
+  const mine = stuffOf(d, top);
+  const ups = hasUpstand(d) ? upstandsFor(d) : [];
   const lines = q.groups.find((g) => g.id === top)!.lines;
   const count = q.groups.reduce((a, g) => a + g.lines.length, 0);
 
@@ -113,12 +117,12 @@ export function FeatureList() {
 
   return (
     <>
-      <Heading title="Custom Tools" text={guide ? "Laminate comes as whole boards. Place your sink and hob as a guide for your fitter." : "Pick a worktop, then add what it needs."} />
-      <Choice label="Which worktop?" value={top} onChange={pickTop} options={topIds(d).map((x) => ({ value: x, label: TOP_NAME[x] }))} />
+      <Heading title="Custom Tools" text={guide ? "Laminate comes as whole boards. Place your sink and hob as a guide for your fitter." : d.shape === "single" ? "Add what your worktop needs." : "Pick a worktop, then add what it needs."} />
+      {topIds(d).length > 1 && <Choice label="Which worktop?" value={top} onChange={pickTop} options={topIds(d).map((x) => ({ value: x, label: topName(d, x) }))} />}
       <section>
         <h2 className="mb-2.5 text-sm text-ink-2">Main cut: {boardName(d, t)}</h2>
         <ul className="grid grid-cols-2 gap-2">
-          {TOOLS.filter((x) => allows(d.product, x.id)).map((x) => {
+          {TOOLS.filter((x) => allows(mine.product, x.id)).map((x) => {
             const added = lines.some((l) => l.id === x.id);
             return (
               <li key={x.id}>
@@ -157,7 +161,7 @@ export function FeatureList() {
                   <div key={i} className={`rounded-lg p-3 ${wrong ? "border border-bad bg-bad-soft" : "bg-soft"}`}>
                     <p className="flex justify-between gap-3 font-semibold">
                       <span>{l.label}</span>
-                      <span>{guide && !l.price ? "Guide" : pounds(l.price)}</span>
+                      <span>{g.whole && !l.price ? "Guide" : pounds(l.price)}</span>
                     </p>
                     <p className={`text-[13px] leading-snug whitespace-pre-line ${wrong ? "text-bad" : "text-ink-2"}`}>{wrong?.title ?? l.detail}</p>
                     {l.id && (
@@ -180,11 +184,11 @@ export function FeatureList() {
         {!count && <p className="text-ink-2">Nothing added yet.</p>}
       </Group>
 
-      {upstand && <Group title="For the whole kitchen">
+      {ups.length > 0 && <Group title="For the whole kitchen">
         <button type="button" onClick={() => open("upstands")} className="flex w-full items-center justify-between gap-3 rounded-lg border border-line px-3.5 py-2.5 text-left hover:border-ink-3">
           <span>
             <span className="block font-semibold">Upstands</span>
-            <span className="block text-xs text-ink-2">{d.upstands ? `Added, ${pounds(upstandLengths(d) * upstand.price)}` : `from ${pounds(upstand.price)}`}</span>
+            <span className="block text-xs text-ink-2">{d.upstands ? `Added, ${pounds(ups.reduce((a, u) => a + u.count * u.up.price, 0))}` : `from ${pounds(Math.min(...ups.map((u) => u.up.price)))}`}</span>
           </span>
           <Icon name={d.upstands ? "pen" : "plus"} className="text-leaf" />
         </button>
@@ -207,7 +211,7 @@ function Panel({ id, cost, unit, costs, children }: { id: FeatureId; cost?: numb
   const close = useStore((s) => s.close);
   const set = useStore((s) => s.set);
   const t = topOf(d, top)!;
-  const guide = wholeBoards(d);
+  const guide = wholeBoards(stuffOf(d, t.id));
   const rows: [string, number][] = guide ? [] : costs ?? (cost !== undefined ? [["Feature cost:", cost]] : []);
   const f = d.features[top][id] as { note: string } | null;
   // A message about one hole or cut sits with it. Everything else goes here.
@@ -221,7 +225,7 @@ function Panel({ id, cost, unit, costs, children }: { id: FeatureId; cost?: numb
         <h1 className="text-lg leading-snug font-semibold">
           Add {TOOL[id].name} - {boardName(d, t)}
         </h1>
-        <p className="mt-0.5 text-[13px] font-semibold text-leaf">{TOP_NAME[top]}</p>
+        <p className="mt-0.5 text-[13px] font-semibold text-leaf">{topName(d, top)}</p>
         <p className="mt-1.5 text-ink-2">{TOOL[id].text}</p>
       </div>
       {rows.length > 0 && (
@@ -270,7 +274,8 @@ function EveryTop({ id }: { id: "edge" | "bevel" | "oil" | "bar" }) {
   const d = useStore((s) => s.design);
   const top = useStore((s) => s.top);
   const set = useStore((s) => s.set);
-  const others = topIds(d).filter((x) => x !== top);
+  // Only those that can have it: a laminate island cannot be oiled.
+  const others = topIds(d).filter((x) => x !== top && allows(stuffOf(d, x).product, id));
   if (!others.length) return null;
   const mine = JSON.stringify(d.features[top][id]);
   const on = others.every((x) => JSON.stringify(d.features[x][id]) === mine);
@@ -282,7 +287,7 @@ function EveryTop({ id }: { id: "edge" | "bevel" | "oil" | "bar" }) {
         set((x) => others.reduce((a, o) => withFeature(a, o, id, v ? x.features[top][id] : before.features[o][id]), x));
       }}
     >
-      Do the same on every worktop
+      Do the same on {others.length + 1 < topIds(d).length ? `${others.map((x) => topName(d, x)).join(" and ")} too` : "every worktop"}
     </Tick>
   );
 }
@@ -291,7 +296,7 @@ function CutPanel() {
   const { d, t, f, patch, set } = useFeature("cut");
   const name = useId();
   if (!f) return null;
-  const plan = planTop(t.length, t.depth, d);
+  const plan = planOf(d, t);
   const offcuts: Offcut[] = plan.ok ? plan.offcuts : [];
   const size = (p: { length?: number; depth?: number }) =>
     set((x) => ({ ...x, sized: true, joinOk: x.joinOk.filter((j) => j !== t.id), sizes: { ...x.sizes, [t.id]: { length: p.length === undefined ? x.sizes[t.id].length : p.length + allowance(x, t.id), depth: p.depth ?? x.sizes[t.id].depth } } }));
@@ -306,7 +311,7 @@ function CutPanel() {
         <Field label="Length" value={t.length} min={300} bad={wrong.some((i) => i.top === t.id && i.field === "length")} onChange={(length) => size({ length })} hint="Min. 300mm, ±2mm tolerance" />
         <Field label="Width" value={t.depth} min={200} bad={wrong.some((i) => i.top === t.id && i.field === "depth")} onChange={(depth) => size({ depth })} hint="Min. 200mm, ±2mm tolerance" />
       </Fields>
-      {t.id !== "I" && <p className="-mt-2 text-[13px] text-ink-2">This is the finished size, after the gap at the wall and any corner.</p>}
+      {!t.free && <p className="-mt-2 text-[13px] text-ink-2">This is the finished size, after the gap at the wall and any corner.</p>}
       {wrong.map((i) => (
         <Problem key={i.title} issue={i} />
       ))}
@@ -418,7 +423,7 @@ function BarPanel() {
   const { d, t, f, patch } = useFeature("bar");
   const name = useId();
   if (!f) return null;
-  const plan = planTop(t.length, t.depth, d);
+  const plan = planOf(d, t);
   return (
     <Panel id="bar">
       <div className="space-y-2.5">
@@ -551,7 +556,7 @@ function HobPanel() {
 
 function SinkPanel() {
   const { d, t, f, patch, bad } = useFeature("sink");
-  const guide = wholeBoards(d);
+  const guide = wholeBoards(stuffOf(d, t.id));
   const name = useId();
   if (!f) return null;
   const model = f.own ? null : modelOf(f.series, f.model);
@@ -802,11 +807,11 @@ function JointsPanel() {
             const done = has?.type === f.type && has.spots.includes(back);
             return done ? (
               <Note key={o.id} icon="check">
-                {TOP_NAME[o.id]} has the matching joint.
+                {topName(d, o.id)} has the matching joint.
               </Note>
             ) : (
               <More key={o.id} onClick={() => set((x) => withFeature(x, o.id, "joints", { note: has?.note ?? "", type: f.type, spots: [...new Set([...(has?.spots ?? []), back])] }))}>
-                Add the matching joint to {TOP_NAME[o.id]}
+                Add the matching joint to {topName(d, o.id)}
               </More>
             );
           })}
@@ -910,9 +915,10 @@ function UpstandsPanel() {
   const d = useStore((s) => s.design);
   const set = useStore((s) => s.set);
   const close = useStore((s) => s.close);
-  const n = upstandLengths(d);
-  const up = productOf(d.product).upstand;
-  if (!up) return null;
+  const ups = upstandsFor(d);
+  if (!ups.length) return null;
+  const price = ups.reduce((a, u) => a + u.count * u.up.price, 0);
+  const missing = apart(d) === "B" && ups.length < new Set([d.product, stuffOf(d, "B").product]).size;
   return (
     <>
       <div>
@@ -921,8 +927,8 @@ function UpstandsPanel() {
         </LinkButton>
         <Heading title="Upstands" text="A low strip to match your worktop. It covers the gap at the wall." />
       </div>
-      <Toggle title="Add upstands along every wall" detail={`${up.height}mm high · ${n} × ${up.length / 1000}M · ${pounds(n * up.price)}`} on={d.upstands} onChange={(upstands) => set((x) => ({ ...x, upstands }))} />
-      <Note>They come in {up.length / 1000}M lengths, for your fitter to trim.</Note>
+      <Toggle title={missing ? `Add upstands to match ${ups[0].worktop}` : "Add upstands along every wall"} detail={`${ups.map((u) => `${ups.length > 1 ? `${u.worktop}: ` : ""}${u.up.height}mm high · ${u.count} × ${u.up.length / 1000}M`).join(" · ")} · ${pounds(price)}`} on={d.upstands} onChange={(upstands) => set((x) => ({ ...x, upstands }))} />
+      <Note>They come in {ups[0].up.length / 1000}M lengths, for your fitter to trim.</Note>
     </>
   );
 }

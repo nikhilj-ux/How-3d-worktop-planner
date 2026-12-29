@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { newDesign, readDesign, defaultSizes, slim, type Design, type FeatureId, type Shape, type TopId } from "@/lib/design";
+import { newDesign, readDesign, singleDesign, slim, withShape, type Design, type FeatureId, type Shape, type TopId } from "@/lib/design";
 import { topIds } from "@/lib/layout";
 import { issues, ready } from "@/lib/rules";
 
@@ -11,6 +11,9 @@ export const STEPS: { id: Exclude<Step, "start">; label: string }[] = [
   { id: "features", label: "Features" },
   { id: "review", label: "Review" },
 ];
+/** One worktop on its own has no kitchen to lay out. */
+export const stepsFor = (d: Pick<Design, "shape">) => (d.shape === "single" ? STEPS.slice(1) : STEPS);
+
 /** "cut" is the flat cutting drawing, on the Review step only. */
 export type View = "3d" | "plan" | "close" | "cut";
 export type Panel = FeatureId | "upstands" | null;
@@ -58,6 +61,8 @@ interface State {
   zoomBy: (n: number) => void;
   fit: () => void;
   startNew: () => void;
+  /** One worktop, no kitchen. With a product, it goes straight to choosing the size. */
+  startSingle: (product?: string) => void;
   load: (d: Design) => void;
   checkSaved: () => void;
 }
@@ -146,18 +151,7 @@ export const useStore = create<State>()((set, get) => {
       if (d) set({ design: d, past: [...past, design], future: future.slice(1), ...tidy(d) });
     },
     setShape: (shape) =>
-      get().set((d) =>
-        d.shape === shape
-          ? d
-          : {
-              ...d,
-              shape,
-              island: d.island && shape !== "galley",
-              sizes: d.sized ? d.sizes : defaultSizes(shape, d.product),
-              islandAt: null,
-              joinOk: [],
-            },
-      ),
+      get().set((d) => withShape(d, shape)),
     go: (step) => {
       // Moving on keeps a feature that is finished, and drops one that is not.
       const { panel, design, top } = get();
@@ -192,6 +186,10 @@ export const useStore = create<State>()((set, get) => {
     startNew: () => {
       set({ design: newDesign(), past: [], future: [], furthest: 0, top: "A", panel: null, before: null, guide: false });
       get().go("layout");
+    },
+    startSingle: (product) => {
+      set({ design: singleDesign(product), past: [], future: [], furthest: 0, top: "A", panel: null, before: null, guide: false });
+      get().go(product ? "measure" : "material");
     },
     load: (d) => {
       set({ design: d, past: [], future: [], furthest: 4, panel: null, before: null, guide: false, ...tidy(d) });
