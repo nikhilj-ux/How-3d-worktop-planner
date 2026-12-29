@@ -1,8 +1,9 @@
 "use client";
 import { useId, type ReactNode } from "react";
 import { Choice, Comment, Field, Fields, Group, Heading, Icon, LinkButton, Note, Problem, RadioCard, Tick, Tip, Toggle } from "@/components/ui";
-import { FEES, pounds, sizeName } from "@/lib/catalogue";
+import { FEES, pounds, productOf, sizeName } from "@/lib/catalogue";
 import {
+  allows,
   HOB_SIZE,
   OWN_SINK,
   TOP_NAME,
@@ -25,7 +26,7 @@ import {
 } from "@/lib/design";
 import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, MODEL_RADIUS, modelOf, OIL_NAME, RADII, SERIES, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL, TOOLS } from "@/lib/features";
 import { allowance, topIds, type Top } from "@/lib/layout";
-import { planTop, quote, upstandLengths, type Offcut } from "@/lib/pricing";
+import { planTop, quote, upstandLengths, wholeBoards, type Offcut } from "@/lib/pricing";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 import { Guide, GuideLink } from "./Guides";
@@ -68,6 +69,8 @@ function begin(d: Design, t: Top, id: FeatureId): Design {
       return set("cut", { keep: false, custom: null, note });
     case "edge":
       return set("edge", { profile: null, sides: [], note });
+    case "bevel":
+      return set("bevel", { sides: [], note });
     case "oil":
       return set("oil", { coats: null, note });
     case "bar":
@@ -106,6 +109,8 @@ export function FeatureList() {
   const t = topOf(d, top)!;
   const found = issues(d).filter((i) => i.step === "features");
   const q = quote(d);
+  const guide = wholeBoards(d);
+  const upstand = productOf(d.product).upstand;
   const lines = q.groups.find((g) => g.id === top)!.lines;
   const count = q.groups.reduce((a, g) => a + g.lines.length, 0);
 
@@ -117,12 +122,12 @@ export function FeatureList() {
 
   return (
     <>
-      <Heading title="Custom Tools" text="Pick a worktop, then add what it needs." />
+      <Heading title="Custom Tools" text={guide ? "Laminate comes as whole boards. Place your sink and hob as a guide for your fitter." : "Pick a worktop, then add what it needs."} />
       <Choice label="Which worktop?" value={top} onChange={pickTop} options={topIds(d).map((x) => ({ value: x, label: TOP_NAME[x] }))} />
       <section>
         <h2 className="mb-2.5 text-sm text-ink-2">Main cut: {boardName(d, t)}</h2>
         <ul className="grid grid-cols-2 gap-2">
-          {TOOLS.map((x) => {
+          {TOOLS.filter((x) => allows(d.product, x.id)).map((x) => {
             const added = lines.some((l) => l.id === x.id);
             return (
               <li key={x.id}>
@@ -161,7 +166,7 @@ export function FeatureList() {
                   <div key={i} className={`rounded-lg p-3 ${wrong ? "border border-bad bg-bad-soft" : "bg-soft"}`}>
                     <p className="flex justify-between gap-3 font-semibold">
                       <span>{l.label}</span>
-                      <span>{pounds(l.price)}</span>
+                      <span>{guide && !l.price ? "Guide" : pounds(l.price)}</span>
                     </p>
                     <p className={`text-[13px] leading-snug whitespace-pre-line ${wrong ? "text-bad" : "text-ink-2"}`}>{wrong?.title ?? l.detail}</p>
                     {l.id && (
@@ -184,15 +189,15 @@ export function FeatureList() {
         {!count && <p className="text-ink-2">Nothing added yet.</p>}
       </Group>
 
-      <Group title="For the whole kitchen">
+      {upstand && <Group title="For the whole kitchen">
         <button type="button" onClick={() => open("upstands")} className="flex w-full items-center justify-between gap-3 rounded-lg border border-line px-3.5 py-2.5 text-left hover:border-ink-3">
           <span>
             <span className="block font-semibold">Upstands</span>
-            <span className="block text-xs text-ink-2">{d.upstands ? `Added, ${pounds(upstandLengths(d) * FEES.upstand3m)}` : `from ${pounds(FEES.upstand3m)}`}</span>
+            <span className="block text-xs text-ink-2">{d.upstands ? `Added, ${pounds(upstandLengths(d) * upstand.price)}` : `from ${pounds(upstand.price)}`}</span>
           </span>
           <Icon name={d.upstands ? "pen" : "plus"} className="text-leaf" />
         </button>
-      </Group>
+      </Group>}
     </>
   );
 }
@@ -211,7 +216,8 @@ function Panel({ id, cost, unit, costs, children }: { id: FeatureId; cost?: numb
   const close = useStore((s) => s.close);
   const set = useStore((s) => s.set);
   const t = topOf(d, top)!;
-  const rows: [string, number][] = costs ?? (cost !== undefined ? [["Feature cost:", cost]] : []);
+  const guide = wholeBoards(d);
+  const rows: [string, number][] = guide ? [] : costs ?? (cost !== undefined ? [["Feature cost:", cost]] : []);
   const f = d.features[top][id] as { note: string } | null;
   // A message about one hole or cut sits with it. Everything else goes here.
   const wrong = issues(d).filter((i) => i.target === id && i.top === top && i.item === undefined);
@@ -239,7 +245,7 @@ function Panel({ id, cost, unit, costs, children }: { id: FeatureId; cost?: numb
           ))}
         </dl>
       )}
-      <GuideLink id={id} />
+      {guide ? <Tip>A guide only. We send whole boards, and your fitter makes the cuts.</Tip> : <GuideLink id={id} />}
       {children}
       {wrong.map((i) => (
         <Problem key={i.title} issue={i} />
@@ -269,7 +275,7 @@ const Later = ({ what, on, onChange }: { what: string; on: boolean; onChange: (v
 );
 const Sub = ({ children }: { children: ReactNode }) => <h2 className="-mb-2 text-base font-semibold">{children}</h2>;
 
-function EveryTop({ id }: { id: "edge" | "oil" | "bar" }) {
+function EveryTop({ id }: { id: "edge" | "bevel" | "oil" | "bar" }) {
   const d = useStore((s) => s.design);
   const top = useStore((s) => s.top);
   const set = useStore((s) => s.set);
@@ -294,7 +300,7 @@ function CutPanel() {
   const { d, t, f, patch, set } = useFeature("cut");
   const name = useId();
   if (!f) return null;
-  const plan = planTop(t.length, t.depth, d.thickness);
+  const plan = planTop(t.length, t.depth, d);
   const offcuts: Offcut[] = plan.ok ? plan.offcuts : [];
   const size = (p: { length?: number; depth?: number }) =>
     set((x) => ({ ...x, sized: true, joinOk: x.joinOk.filter((j) => j !== t.id), sizes: { ...x.sizes, [t.id]: { length: p.length === undefined ? x.sizes[t.id].length : p.length + allowance(x, t.id), depth: p.depth ?? x.sizes[t.id].depth } } }));
@@ -361,6 +367,20 @@ function EdgePanel() {
         <SidePicker label="Select sides to profile" sides={SIDES.map((id) => ({ id, name: SIDE_NAME[id] }))} value={f.sides} onToggle={(s) => patch({ sides: flip(f.sides, s) })} />
       </Group>
       <EveryTop id="edge" />
+    </Panel>
+  );
+}
+
+function BevelPanel() {
+  const { f, patch } = useFeature("bevel");
+  if (!f) return null;
+  return (
+    <Panel id="bevel" cost={FEES.bevelPerMetre} unit="per metre">
+      <Group title="Bevelled edges location">
+        <p>Please select a side that you want to apply Bevel Edge to. You can select multiple sides.</p>
+        <SidePicker label="Bevelled edges location" sides={SIDES.map((id) => ({ id, name: SIDE_NAME[id] }))} value={f.sides} onToggle={(s) => patch({ sides: flip(f.sides, s) })} />
+      </Group>
+      <EveryTop id="bevel" />
     </Panel>
   );
 }
@@ -539,6 +559,7 @@ function HobPanel() {
 
 function SinkPanel() {
   const { d, t, f, patch, bad } = useFeature("sink");
+  const guide = wholeBoards(d);
   const name = useId();
   if (!f) return null;
   const model = f.own ? null : modelOf(f.series, f.model);
@@ -622,9 +643,9 @@ function SinkPanel() {
           )}
           <Group title="Addons">
             <p>Here you can add drainage grooves and tap hole to the sink cut.</p>
-            <Addon title="Tap Hole" now={FEES.sinkTap} was={FEES.sinkTapWas} on={!!tap} onChange={(on) => patch({ tap: on ? { center: true, later: false, left: 0, back: 0, dia: 35 } : null })} />
-            <Addon title="Drainage Grooves Right" now={FEES.groove} was={FEES.grooveWas} on={!!f.grooveRight} onChange={(on) => patch({ grooveRight: on ? 400 : null })} />
-            <Addon title="Drainage Grooves Left" now={FEES.groove} was={FEES.grooveWas} on={!!f.grooveLeft} onChange={(on) => patch({ grooveLeft: on ? 400 : null })} />
+            <Addon title="Tap Hole" now={guide ? null : FEES.sinkTap} was={FEES.sinkTapWas} on={!!tap} onChange={(on) => patch({ tap: on ? { center: true, later: false, left: 0, back: 0, dia: 35 } : null })} />
+            {!guide && <Addon title="Drainage Grooves Right" now={FEES.groove} was={FEES.grooveWas} on={!!f.grooveRight} onChange={(on) => patch({ grooveRight: on ? 400 : null })} />}
+            {!guide && <Addon title="Drainage Grooves Left" now={FEES.groove} was={FEES.grooveWas} on={!!f.grooveLeft} onChange={(on) => patch({ grooveLeft: on ? 400 : null })} />}
           </Group>
           {tap && (
             <Group title="Tap Hole Details">
@@ -681,11 +702,11 @@ function Picks<T extends string | number>({ name, options, value, onChange }: { 
   );
 }
 
-const Addon = ({ title, now, was, on, onChange }: { title: string; now: number; was: number; on: boolean; onChange: (v: boolean) => void }) => (
+const Addon = ({ title, now, was, on, onChange }: { title: string; now: number | null; was: number; on: boolean; onChange: (v: boolean) => void }) => (
   <button type="button" aria-pressed={on} onClick={() => onChange(!on)} className={`flex w-full items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-left ${on ? "border-2 border-leaf bg-leaf-soft" : "border border-line-2 hover:border-ink-3"}`}>
     <span>
       <span className="block">{title}</span>
-      <Priced now={pounds(now)} was={pounds(was)} />
+      {now !== null && <Priced now={pounds(now)} was={pounds(was)} />}
     </span>
     <Icon name={on ? "check" : "plus"} className="text-leaf" />
   </button>
@@ -897,16 +918,18 @@ function UpstandsPanel() {
   const set = useStore((s) => s.set);
   const close = useStore((s) => s.close);
   const n = upstandLengths(d);
+  const up = productOf(d.product).upstand;
+  if (!up) return null;
   return (
     <>
       <div>
         <LinkButton onClick={() => close(false)} className="mb-2">
           <Icon name="back" size={18} /> Custom Tools
         </LinkButton>
-        <Heading title="Upstands" text="A low strip of matching wood that covers the gap at the wall." />
+        <Heading title="Upstands" text="A low strip to match your worktop. It covers the gap at the wall." />
       </div>
-      <Toggle title="Add upstands along every wall" detail={`80mm high · ${n} × 3M · ${pounds(n * FEES.upstand3m)}`} on={d.upstands} onChange={(upstands) => set((x) => ({ ...x, upstands }))} />
-      <Note>They come in 3M lengths, for your fitter to trim.</Note>
+      <Toggle title="Add upstands along every wall" detail={`${up.height}mm high · ${n} × ${up.length / 1000}M · ${pounds(n * up.price)}`} on={d.upstands} onChange={(upstands) => set((x) => ({ ...x, upstands }))} />
+      <Note>They come in {up.length / 1000}M lengths, for your fitter to trim.</Note>
     </>
   );
 }
@@ -914,6 +937,7 @@ function UpstandsPanel() {
 const PANELS: Record<FeatureId, () => ReactNode> = {
   cut: CutPanel,
   edge: EdgePanel,
+  bevel: BevelPanel,
   oil: OilPanel,
   bar: BarPanel,
   ellipse: EllipsePanel,

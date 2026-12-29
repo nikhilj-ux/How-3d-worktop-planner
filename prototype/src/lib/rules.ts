@@ -1,5 +1,5 @@
 // What can and cannot be cut. Cut-out rules and their wording are the live builder's.
-import { mm } from "./catalogue";
+import { mm, productOf, thicknesses } from "./catalogue";
 import { TOP_NAME, USUAL_FRONT, HOB_SIZE, withFeature, type Box, type Design, type FeatureId, type Features, type Hole, type SinkTap, type TopId } from "./design";
 import { allowance, corners, islandClearance, layout, type Top } from "./layout";
 import { longestBoard, planTop, type TopPlan } from "./pricing";
@@ -67,7 +67,7 @@ export interface Room {
 /** The stretch of worktop a cut-out may use, from its left edge to its right edge. */
 export function roomFor(d: Design, top: Top, skip: "sink" | "hob"): Room {
   const blocks: [number, number][] = [];
-  const j = jointAt(planTop(top.length, top.depth, d.thickness));
+  const j = jointAt(planTop(top.length, top.depth, d));
   if (j !== null) blocks.push([j - JOIN_GAP, j + JOIN_GAP]);
   const other = boxOf(d, top, skip === "sink" ? "hob" : "sink");
   if (other) blocks.push([other.left - JOIN_GAP, other.left + other.w + JOIN_GAP]);
@@ -194,7 +194,7 @@ function holeIssue(d: Design, top: Top, h: Hole, n: number): Issue | null {
     const b = boxOf(d, top, what);
     if (b && boxHitsHole(b, h, r)) return { ...base, field: "left", title: `Hole ${n} overlaps ${what} cutout, move them further apart` };
   }
-  const j = jointAt(planTop(top.length, top.depth, d.thickness));
+  const j = jointAt(planTop(top.length, top.depth, d));
   if (j !== null && Math.abs(h.left - j) < r + JOIN_GAP) return { ...base, field: "left", title: `Hole ${n}: must sit at least ${JOIN_GAP}mm from the joint` };
   return null;
 }
@@ -250,6 +250,8 @@ export function ready(f: Features, id: FeatureId): boolean {
   switch (id) {
     case "cut":
       return true;
+    case "bevel":
+      return !!f.bevel?.sides.length;
     case "edge":
       return !!f.edge?.profile && f.edge.sides.length > 0;
     case "oil":
@@ -294,14 +296,14 @@ function sizeIssues(d: Design): Issue[] {
       out.push({ ...base, field: "depth", title: "That is too narrow", detail: "Type at least 200mm." });
       continue;
     }
-    const plan = planTop(t.length, t.depth, d.thickness);
+    const plan = planTop(t.length, t.depth, d);
     if (!plan.ok && plan.why === "too-deep")
       out.push({
         ...base,
         field: "depth",
         noBoard: true,
         title: `No ${d.thickness}mm board is this wide`,
-        detail: `The widest ${d.thickness}mm board in stock is ${mm(plan.deepest)}mm. ${d.thickness === 40 ? "" : "Go thicker, or make it narrower."}`.trim(),
+        detail: `The widest ${d.thickness}mm board in stock is ${mm(plan.deepest)}mm. ${thicknesses(productOf(d.product)).some((x) => x > d.thickness) ? "Go thicker, or make it narrower." : ""}`.trim(),
         fix: { label: `Make it ${mm(plan.deepest)}mm`, design: set({ depth: plan.deepest }) },
       });
     else if (!plan.ok)
@@ -355,9 +357,9 @@ function clashes(d: Design): Issue[] {
 /** Worktops longer than one board that still need the customer's yes to a joint. */
 export function needsJoin(d: Design): { top: TopId; plan: Extract<TopPlan, { ok: true }>; over: number; longest: number }[] {
   return layout(d).tops.flatMap((t) => {
-    const plan = planTop(t.length, t.depth, d.thickness);
+    const plan = planTop(t.length, t.depth, d);
     if (!plan.ok || plan.pieces.length < 2 || d.joinOk.includes(t.id)) return [];
-    const longest = longestBoard(t.depth, d.thickness);
+    const longest = longestBoard(t.depth, d);
     return [{ top: t.id, plan, over: t.length - longest, longest }];
   });
 }

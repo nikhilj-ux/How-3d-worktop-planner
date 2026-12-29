@@ -14,9 +14,9 @@ import { M } from "./geometry";
 import { LabelLayer, LabelTracker } from "./Labels";
 import { FeaturePins, NamePins, PlacingMarks, SizeMarks } from "./Marks";
 import { AllUnits, Room } from "./Room";
-import { Upstands, useClay, useOak, Worktops } from "./Worktops";
+import { Upstands, useClay, useSurface, Worktops } from "./Worktops";
 
-function Lights({ layout, plan }: { layout: Layout; plan: boolean }) {
+export function Lights({ layout, plan }: { layout: Layout; plan: boolean }) {
   const cx = ((layout.room.x0 + layout.room.x1) / 2) * M;
   const cz = (layout.room.z1 / 2) * M;
   const side = layout.room.right && !layout.room.left ? -1 : 1;
@@ -53,9 +53,11 @@ function Kitchen() {
   const panel = useStore((s) => s.panel);
   const layout = useMemo(() => makeLayout(design), [design]);
   const found = useMemo(() => issues(design), [design]);
-  const oak = useOak();
+  const surface = useSurface(design.product);
   const clay = useClay();
-  const material = step === "layout" ? clay : (oak ?? clay);
+  const material = step === "layout" || !surface ? clay : surface.material;
+  // Until the next picture arrives, the last worktop stays on show, cut edges and all.
+  const product = surface?.product ?? design.product;
   const placing = step === "features" && !!panel && panel !== "upstands";
   const shown = useMemo(() => (step === "layout" ? { ...design, features: plain() } : design), [design, step]);
   return (
@@ -65,8 +67,8 @@ function Kitchen() {
       <Lights layout={layout} plan={view === "plan"} />
       <Room layout={layout} plan={view === "plan"} />
       <AllUnits layout={layout} design={shown} />
-      <Worktops design={shown} layout={layout} material={material} />
-      {step !== "layout" && design.upstands && <Upstands design={design} layout={layout} material={material} />}
+      <Worktops design={shown} layout={layout} product={product} material={material} />
+      {step !== "layout" && design.upstands && <Upstands design={design} layout={layout} product={product} material={material} />}
       {step !== "layout" && <Fittings design={design} layout={layout} />}
       {(step === "layout" || step === "measure" || (step === "review" && view !== "close")) && <NamePins design={design} layout={layout} />}
       {step === "measure" && view !== "close" && <SizeMarks design={design} layout={layout} found={found} />}

@@ -63,6 +63,7 @@ const VIEW_FOR: Record<Step, View> = { start: "3d", layout: "3d", material: "3d"
 const VIEW_OF: Record<Exclude<Panel, null>, View> = {
   cut: "plan",
   edge: "close",
+  bevel: "close",
   oil: "3d",
   bar: "3d",
   ellipse: "plan",
@@ -148,7 +149,7 @@ export const useStore = create<State>()((set, get) => {
               ...d,
               shape,
               island: d.island && shape !== "galley",
-              sizes: d.sized ? d.sizes : defaultSizes(shape),
+              sizes: d.sized ? d.sizes : defaultSizes(shape, d.product),
               islandAt: null,
               joinOk: [],
             },

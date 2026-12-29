@@ -4,9 +4,8 @@ A 3D builder for House of Worktops. Customers pick a kitchen shape, choose a mat
 measurements, place sinks and hobs, and see the price change as they go. The plan is for it to
 replace the current 2D builder.
 
-**Where it stands:** the designs are finished in Figma. The kitchen flow works as a local prototype,
-in Prime Oak only, with no basket. **Next:** the other products. Start with the
-[handover note](docs/handover.md).
+**Where it stands:** the designs are finished in Figma. The kitchen flow works as a local prototype, with all 51
+worktops that are in stock, and no basket. The [handover note](docs/handover.md) says how the worktops are made.
 
 ## Run it
 
@@ -41,6 +40,8 @@ it also left project files empty and broke the git history in a copy kept on the
 | `prototype/src/lib/` | Sizes, prices and cutting rules, with tests. No 3D code in here |
 | `prototype/src/components/scene/` | The 3D kitchen |
 | `prototype/src/components/steps/` | The screens |
+| `blender/textures/` | Scripts that make each worktop's picture from our own photos |
+| `prototype/scripts/` | Reads prices from the shop, and takes pictures for checking |
 | `blender/` | Scripts and photos behind the pictures used in the Figma designs |
 | `docs/` | Decisions, rules, prices and open questions |
 

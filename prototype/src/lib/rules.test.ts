@@ -314,7 +314,7 @@ describe("the shape that gets drawn", () => {
 
 describe("boards", () => {
   it("never uses a sold out board", () => {
-    const p = planTop(1500, 930, 27);
+    const p = planTop(1500, 930, { product: "prime-oak-worktop", thickness: 27 });
     expect(p.ok && p.pieces[0].board).toMatchObject({ width: 1240, price: 36000 });
   });
   it("suggests a saving that really is the price difference", () => {

@@ -1,8 +1,8 @@
 "use client";
 import { Button, Heading, Icon, LinkButton } from "@/components/ui";
-import { pounds } from "@/lib/catalogue";
+import { pounds, productOf, worktopName } from "@/lib/catalogue";
 import { noFeatures, withFeature } from "@/lib/design";
-import { quote } from "@/lib/pricing";
+import { quote, wholeBoards } from "@/lib/pricing";
 import { useStore } from "@/store";
 
 export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: () => void }) {
@@ -10,11 +10,11 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
   const set = useStore((s) => s.set);
   const go = useStore((s) => s.go);
   const q = quote(d);
-  const off = q.offcuts[0];
+  const off = wholeBoards(d) ? undefined : q.offcuts[0];
   const kept = !!off && !!d.features[off.top].cut?.keep;
   return (
     <>
-      <Heading title="Your Custom Worktop Summary" text="Prime Oak Worktop" />
+      <Heading title="Your Custom Worktop Summary" text={worktopName(productOf(d.product).name)} />
       <div className="divide-y divide-line border-y border-line">
         {q.groups.map((g) => (
           <section key={g.id} className="py-3.5">
@@ -32,10 +32,10 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
                     <span className="block font-semibold">{l.label}</span>
                     <span className="block text-[13px] leading-snug whitespace-pre-line text-ink-2">{l.detail}</span>
                   </span>
-                  <span>{pounds(l.price)}</span>
+                  <span>{wholeBoards(d) && !l.price ? "Guide" : pounds(l.price)}</span>
                 </li>
               ))}
-              {!g.lines.length && <li className="text-ink-2">Stock size, no cutting needed</li>}
+              {!g.lines.length && <li className="text-ink-2">{wholeBoards(d) ? "Whole boards, for your fitter to cut" : "Stock size, no cutting needed"}</li>}
             </ul>
           </section>
         ))}
@@ -56,7 +56,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
       )}
       <p className="flex gap-3">
         <Icon name="check" className="text-leaf" />
-        We send you a drawing to approve before we cut anything.
+        {wholeBoards(d) ? "We deliver whole boards. Your fitter cuts and joins them." : "We send you a drawing to approve before we cut anything."}
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Button kind="secondary" onClick={onSave}>

@@ -50,7 +50,7 @@ export function NamePins({ design, layout }: { design: Design; layout: Layout })
   return layout.tops.map((t) => {
     // Keep the name off the sink or hob when there is one in the middle.
     const busy = boxOf(design, t, "sink") ?? boxOf(design, t, "hob");
-    const j = jointAt(planTop(t.length, t.depth, design.thickness));
+    const j = jointAt(planTop(t.length, t.depth, design));
     const mid = j !== null ? (t.metLeft + j) / 2 : (t.metLeft + t.length - t.metRight) / 2;
     const u = busy ? (busy.left + busy.w / 2 > t.length / 2 ? busy.left / 2 : (busy.left + busy.w + t.length) / 2) : mid;
     return (
@@ -76,7 +76,7 @@ export function SizeMarks({ design, layout, found }: { design: Design; layout: L
       const nameAt = (t.metLeft + t.length - t.metRight) / 2 / t.length;
       const labelAt = !small || isle ? 0.5 : nameAt > 0.55 ? 0.25 : 0.8;
       const end = t.rightEnd === "open" ? t.length + 150 : -150;
-      const j = jointAt(planTop(t.length, t.depth, design.thickness));
+      const j = jointAt(planTop(t.length, t.depth, design));
       return (
         <group key={t.id}>
           <Dim a={point(t, 0, v, y)} b={point(t, t.length, v, y)} label={`${mm(t.length)}mm`} bad={badLen} t={labelAt} />

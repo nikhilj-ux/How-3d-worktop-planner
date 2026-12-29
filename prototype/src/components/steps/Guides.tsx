@@ -70,6 +70,19 @@ export const GUIDES: Record<FeatureId, { link: string; title: string; body: Reac
       </>
     ),
   },
+  bevel: {
+    link: "See how bevel edge works",
+    title: "Understanding bevelled edges",
+    body: (
+      <>
+        <p>A bevel takes the sharp corner off the top and bottom edges, then we polish it. Both faces can then be used.</p>
+        <SidesDrawing />
+        <p>Back is the side against the wall. Face is the side you stand at.</p>
+        <H>What it costs</H>
+        <p>{pounds(FEES.bevelPerMetre)} for each metre of every side you choose.</p>
+      </>
+    ),
+  },
   oil: {
     link: "See how oiling works",
     title: "Why we recommend SmoothGuard 5X Oiling System",

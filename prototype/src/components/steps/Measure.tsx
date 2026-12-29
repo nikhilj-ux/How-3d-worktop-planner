@@ -1,18 +1,19 @@
 "use client";
 import { useId, useState } from "react";
 import { Choice, Field, Fields, Heading, LinkButton, Note, Problem, RadioCard } from "@/components/ui";
-import { BOARDS, mm, pounds, sizeName, type Thickness } from "@/lib/catalogue";
+import { mm, pounds, productOf, sizeName, thicknesses, worktopName, type Product, type Thickness } from "@/lib/catalogue";
 import { TOP_NAME, type TopId } from "@/lib/design";
 import { allowance, layout, type Top } from "@/lib/layout";
-import { bestSaving, planTop, quote } from "@/lib/pricing";
+import { bestSaving, planTop, quote, wholeBoards } from "@/lib/pricing";
 import { issues, needsJoin } from "@/lib/rules";
 import { useStore } from "@/store";
 
-function hint(t: Top, wall: number, matches: boolean, shape: string) {
+function hint(t: Top, matches: boolean, shape: string, whole: boolean, kind: Product["kind"]) {
+  if (whole) return `Fitted size ${mm(t.length)} × ${mm(t.depth)}mm.${matches ? "" : " Your fitter cuts it from a whole board."}`;
   if (t.id === "I") return `Supplied at ${mm(t.length)} × ${mm(t.depth)}mm.`;
   if (t.leftEnd === "stops" || t.rightEnd === "stops") return `Cut to ${mm(t.length)}mm to meet Worktop A.`;
   const gap = shape === "u" ? "a 5mm gap at each wall" : "a 5mm gap";
-  return `${matches ? "Supplied at" : "Cut to"} ${mm(t.length)}mm, leaving ${gap} for the wood to move.`;
+  return `${matches ? "Supplied at" : "Cut to"} ${mm(t.length)}mm, leaving ${gap}${kind === "wood" ? " for the wood to move" : ""}.`;
 }
 const PLACE: Record<TopId, string> = { A: "Longest wall", B: "From the corner", C: "From the corner", I: "Freestanding" };
 
@@ -21,11 +22,12 @@ const chip = (on: boolean) => `min-h-11 min-w-12 rounded-lg px-3 text-sm ${on ? 
 /** One thickness for the whole kitchen, so the worktops line up. */
 function ThicknessChips() {
   const thickness = useStore((s) => s.design.thickness);
+  const product = useStore((s) => s.design.product);
   const set = useStore((s) => s.set);
   return (
     <div role="group" aria-label="Thickness" className="flex flex-wrap items-center gap-2">
       <span className="w-full text-[13px]">Thickness: (the same for every worktop)</span>
-      {([20, 27, 40] as const).map((x) => (
+      {thicknesses(productOf(product)).map((x) => (
         <button key={x} type="button" aria-pressed={thickness === x} onClick={() => set((d) => ({ ...d, thickness: x, joinOk: [] }))} className={chip(thickness === x)}>
           {x}
         </button>
@@ -35,15 +37,15 @@ function ThicknessChips() {
 }
 
 /** Every board, listed and named as on the live builder. */
-function StockPicker({ t, thickness, onPick }: { t: Top; thickness: Thickness; onPick: (l: number, w: number) => void }) {
+function StockPicker({ t, product, thickness, onPick }: { t: Top; product: Product; thickness: Thickness; onPick: (l: number, w: number) => void }) {
   const [only, setOnly] = useState<number | null>(null);
   const name = useId();
-  const boards = BOARDS.filter((b) => b.thickness === thickness && (!only || b.length === only)).sort((a, b) => Number(b.inStock) - Number(a.inStock) || a.length - b.length || a.width - b.width);
+  const boards = product.boards.filter((b) => b.thickness === thickness && (!only || b.length === only)).sort((a, b) => Number(b.inStock) - Number(a.inStock) || a.length - b.length || a.width - b.width);
   return (
     <div className="space-y-3">
       <div role="group" aria-label="Filter by Length" className="flex flex-wrap items-center gap-2">
         <span className="w-full text-[13px]">Filter by Length:</span>
-        {[1000, 1500, 2000, 3000, 4000].map((l) => (
+        {[...new Set(product.boards.map((b) => b.length))].sort((a, b) => a - b).map((l) => (
           <button key={l} type="button" aria-pressed={only === l} onClick={() => setOnly(only === l ? null : l)} className={chip(only === l)}>
             {l / 1000}M
           </button>
@@ -59,7 +61,7 @@ function StockPicker({ t, thickness, onPick }: { t: Top; thickness: Thickness; o
                 <input type="radio" name={name} disabled={!b.inStock} checked={on} onChange={() => onPick(b.length, b.width)} className="size-4 shrink-0 accent-leaf" />
                 <span className="flex-1">
                   {sizeName(b.length, b.width, b.thickness)}
-                  {b.width === 1240 && b.inStock && " (1 Piece)"}
+                  {b.width >= 1240 && b.inStock && " (1 Piece)"}
                   {!b.inStock && " - Out of stock"}
                 </span>
                 {b.was && <s className="text-xs text-ink-3">{pounds(b.was)}</s>}
@@ -77,6 +79,8 @@ function StockPicker({ t, thickness, onPick }: { t: Top; thickness: Thickness; o
 export function MeasureStep({ small }: { small: boolean }) {
   const d = useStore((s) => s.design);
   const set = useStore((s) => s.set);
+  const product = productOf(d.product);
+  const whole = wholeBoards(d);
   const active = useStore((s) => s.top);
   const pickTop = useStore((s) => s.pickTop);
   const [stockSize, setStockSize] = useState(false);
@@ -112,29 +116,29 @@ export function MeasureStep({ small }: { small: boolean }) {
           </div>
         )}
         {stockSize ? (
-          <StockPicker t={t} thickness={d.thickness} onPick={(l, w) => size(t.id, { length: l + allowance({ ...d, sizes: { ...d.sizes, [t.id]: { ...s, depth: w } } }, t.id), depth: w })} />
+          <StockPicker t={t} product={product} thickness={d.thickness} onPick={(l, w) => size(t.id, { length: l + allowance({ ...d, sizes: { ...d.sizes, [t.id]: { ...s, depth: w } } }, t.id), depth: w })} />
         ) : (
           <Fields>
             <Field label="Length" value={s.length} min={300 + allowance(d, t.id)} hint={isle ? `Min. 300mm` : "The whole wall"} bad={!!join || wrong.some((i) => i.field === "length")} onChange={(length) => size(t.id, { length })} />
             <Field label="Width" value={s.depth} min={200} hint={isle ? "Min. 200mm" : "Front to back"} bad={wrong.some((i) => i.field === "depth")} onChange={(depth) => size(t.id, { depth })} />
           </Fields>
         )}
-        {wrong.length === 0 && !join && <p className="text-ink-2">{hint(t, s.length, isStock(t.id), d.shape)}</p>}
+        {wrong.length === 0 && !join && <p className="text-ink-2">{hint(t, isStock(t.id), d.shape, whole, product.kind)}</p>}
         {wrong.map((i) => (
           <Problem key={i.title} issue={i} />
         ))}
         {join && (
           <div role="group" aria-label={`${TOP_NAME[t.id]} is too long for one board`} className="space-y-2.5">
             <p role="alert" className="text-bad">
-              This is {mm(join.over)}mm longer than our longest {d.thickness}mm Prime Oak board.
+              This is {mm(join.over)}mm longer than our longest {d.thickness}mm {product.name.replace(/ (Laminate )?Worktop$/, "")} board.
             </p>
             <RadioCard
               name={`join-${t.id}`}
               on
               onChange={() => {}}
               title="Join two pieces"
-              detail={`${join.plan.pieces.map((p) => `${mm(p.length)}mm`).join(" and ")}, with one joint`}
-              side="+£74.00"
+              detail={`${join.plan.pieces.map((p) => `${mm(p.length)}mm`).join(" and ")}, with one joint${whole ? " made by your fitter" : ""}`}
+              side={whole ? undefined : "+£74.00"}
             />
             <RadioCard
               name={`join-${t.id}`}
@@ -145,14 +149,14 @@ export function MeasureStep({ small }: { small: boolean }) {
             />
           </div>
         )}
-        {!join && planHasJoint(t, d.thickness) && <p className="text-ink-2">Made in two pieces, with one joint.</p>}
+        {!join && planHasJoint(t, d) && <p className="text-ink-2">Made in two pieces, with one joint.</p>}
       </section>
     );
   };
 
   return (
     <>
-      <Heading title={stockSize ? "Select your preferred size for Prime Oak Worktop" : "Enter your measurements"} text={small || stockSize ? undefined : "Measure along the wall in millimetres. We work out the cuts."} />
+      <Heading title={stockSize ? `Select your preferred size for ${worktopName(product.name)}` : "Enter your measurements"} text={small || stockSize ? undefined : whole ? "Measure along the wall in millimetres. We work out how many boards you need." : "Measure along the wall in millimetres. We work out the cuts."} />
       {(small || stockSize) && (
         <Choice label="Which worktop?" value={active} onChange={pickTop} options={tops.map((t) => ({ value: t.id, label: TOP_NAME[t.id] }))} />
       )}
@@ -179,7 +183,7 @@ export function MeasureStep({ small }: { small: boolean }) {
           </p>
         </div>
       )}
-      {!found.length && !joins.length && matching.length > 0 && (!small || matching.some((t) => t.id === active)) && (
+      {!whole && !found.length && !joins.length && matching.length > 0 && (!small || matching.some((t) => t.id === active)) && (
         <Note icon="check">
           {small
             ? "This matches a stock board, so there is no cutting charge."
@@ -190,8 +194,8 @@ export function MeasureStep({ small }: { small: boolean }) {
   );
 }
 
-const planHasJoint = (t: Top, th: 20 | 27 | 40) => {
-  const p = planTop(t.length, t.depth, th);
+const planHasJoint = (t: Top, d: Parameters<typeof planTop>[2]) => {
+  const p = planTop(t.length, t.depth, d);
   return p.ok && p.pieces.length > 1;
 };
 const listNames = (n: string[]) => {

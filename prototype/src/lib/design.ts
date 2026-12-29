@@ -1,4 +1,4 @@
-import type { Thickness } from "./catalogue";
+import { FIRST_PRODUCT, isProduct, productOf, thicknesses, USUAL_DEPTH, usualThickness, type Thickness } from "./catalogue";
 import { CORNERS, EDGE, FIT_SERIES, modelOf, SERIES, SIDES, SPOTS } from "./features";
 
 export type Shape = "straight" | "l-left" | "l-right" | "u" | "galley";
@@ -11,7 +11,7 @@ export interface Size {
 }
 
 // ---------- features, one set for each worktop, as on the live builder ----------
-export type FeatureId = "cut" | "edge" | "oil" | "bar" | "ellipse" | "radius" | "hob" | "sink" | "holes" | "joints" | "irregular" | "angled";
+export type FeatureId = "cut" | "edge" | "bevel" | "oil" | "bar" | "ellipse" | "radius" | "hob" | "sink" | "holes" | "joints" | "irregular" | "angled";
 export type Side = "back" | "face" | "left" | "right";
 export type Corner = "back-left" | "back-right" | "face-left" | "face-right";
 export type Spot = "top-left" | "top-center" | "top-right" | "middle-left" | "middle-right" | "bottom-left" | "bottom-center" | "bottom-right";
@@ -82,6 +82,7 @@ export interface OffcutPiece {
 export interface Features {
   cut: ({ keep: boolean; custom: OffcutPiece[] | null } & Noted) | null;
   edge: ({ profile: EdgeId | null; sides: Side[] } & Noted) | null;
+  bevel: ({ sides: Side[] } & Noted) | null;
   oil: ({ coats: 3 | 5 | null } & Noted) | null;
   bar: ({ brackets: 1 | 2 | 3 | null } & Noted) | null;
   ellipse: ({ ends: ("left" | "right")[]; depth: number; later: boolean } & Noted) | null;
@@ -97,6 +98,8 @@ export interface Features {
 export interface Design {
   shape: Shape;
   island: boolean;
+  /** The shop's name for it in links, such as walnut-worktop. */
+  product: string;
   thickness: Thickness;
   sizes: Record<TopId, Size>;
   /** True once a size has been typed, so changing shape keeps it. */
@@ -112,19 +115,21 @@ export interface Design {
 
 export const TOP_NAME: Record<TopId, string> = { A: "Worktop A", B: "Worktop B", C: "Worktop C", I: "Island" };
 
-export function defaultSizes(shape: Shape): Record<TopId, Size> {
+export function defaultSizes(shape: Shape, product = FIRST_PRODUCT): Record<TopId, Size> {
   const wide = shape === "u";
+  const { wall, island } = USUAL_DEPTH[productOf(product).kind];
   return {
-    A: { length: wide ? 4010 : 3005, depth: 620 },
-    B: { length: shape === "galley" ? 3005 : 2405, depth: 620 },
-    C: { length: 2405, depth: 620 },
-    I: wide ? { length: 1000, depth: 620 } : { length: 1500, depth: 930 },
+    A: { length: wide ? 4010 : 3005, depth: wall },
+    B: { length: shape === "galley" ? 3005 : 2405, depth: wall },
+    C: { length: 2405, depth: wall },
+    I: wide ? { length: 1000, depth: wall } : { length: 1500, depth: island },
   };
 }
 
 export const noFeatures = (): Features => ({
   cut: null,
   edge: null,
+  bevel: null,
   oil: null,
   bar: null,
   ellipse: null,
@@ -141,6 +146,7 @@ export const plain = (): Design["features"] => ({ A: noFeatures(), B: noFeatures
 export const newDesign = (): Design => ({
   shape: "l-left",
   island: true,
+  product: FIRST_PRODUCT,
   thickness: 40,
   sizes: defaultSizes("l-left"),
   sized: false,
@@ -154,6 +160,39 @@ export const withFeature = <K extends FeatureId>(d: Design, top: TopId, id: K, v
   ...d,
   features: { ...d.features, [top]: { ...d.features[top], [id]: value } },
 });
+
+const NOT_FOR: Record<string, FeatureId[]> = {
+  wood: ["bevel"],
+  compact: ["edge", "oil", "bar"],
+  surface: ["edge", "oil", "bar"],
+  // Sold as whole boards, so only a guide to where the fitter cuts.
+  laminate: ["cut", "edge", "bevel", "oil", "bar", "ellipse", "radius", "joints", "irregular", "angled"],
+};
+/** Whether this worktop can have this feature. */
+export const allows = (product: string, id: FeatureId) => !NOT_FOR[productOf(product).kind].includes(id);
+
+/** Keep only what this worktop can have. */
+const suited = (product: string, f: Features): Features => {
+  const next = { ...f };
+  for (const id of Object.keys(f) as FeatureId[]) if (!allows(product, id)) next[id] = null as never;
+  return next;
+};
+
+/** Another worktop, keeping the kitchen as it is. Sizes the customer has not typed move to the usual ones. */
+export function withProduct(d: Design, product: string): Design {
+  if (product === d.product) return d;
+  const p = productOf(product);
+  const { A, B, C, I } = d.features;
+  return {
+    ...d,
+    product,
+    thickness: thicknesses(p).includes(d.thickness) ? d.thickness : usualThickness(p),
+    sizes: d.sized ? d.sizes : defaultSizes(d.shape, product),
+    joinOk: [],
+    features: { A: suited(product, A), B: suited(product, B), C: suited(product, C), I: suited(product, I) },
+    upstands: d.upstands && !!p.upstand,
+  };
+}
 
 /** Our usual distance from the front edge. The customer sees it as a distance from the back. */
 export const USUAL_FRONT: Record<SinkFit, number> = { under: 85, over: 60, belfast: 0 };
@@ -188,6 +227,8 @@ function readFeatures(raw: unknown): Features {
     };
   const edge = get("edge") as Raw | null;
   if (edge) f.edge = { note: text(edge.note), profile: one(edge.profile, Object.keys(EDGE) as EdgeId[], "pencil-top"), sides: some(edge.sides, SIDES) };
+  const bevel = get("bevel") as Raw | null;
+  if (bevel) f.bevel = { note: text(bevel.note), sides: some(bevel.sides, SIDES) };
   const oil = get("oil") as Raw | null;
   if (oil) f.oil = { note: text(oil.note), coats: one(oil.coats, [3, 5] as const, 3) };
   const bar = get("bar") as Raw | null;
@@ -248,7 +289,10 @@ export function readDesign(raw: unknown): Design | null {
   const o = obj(raw);
   if (!SHAPES.includes(o.shape as Shape)) return null;
   const shape = o.shape as Shape;
-  const dflt = defaultSizes(shape);
+  // Links made before there was a choice are Prime Oak.
+  const product = isProduct(o.product) ? o.product : FIRST_PRODUCT;
+  const p = productOf(product);
+  const dflt = defaultSizes(shape, product);
   const sizes = { ...dflt };
   for (const t of TOPS) {
     const s = obj(obj(o.sizes)[t]);
@@ -260,12 +304,13 @@ export function readDesign(raw: unknown): Design | null {
     shape,
     sizes,
     island: o.island === true && shape !== "galley",
-    thickness: one(o.thickness, [20, 27, 40] as const, 40),
+    product,
+    thickness: one(o.thickness, [...new Set(p.boards.map((b) => b.thickness))], usualThickness(p)),
     sized: o.sized === true,
     islandAt: at ? { x: num(at.x, -9999, 9999, 0), z: num(at.z, -9999, 9999, 0) } : null,
     joinOk: some(o.joinOk, TOPS),
-    features: { A: readFeatures(f.A), B: readFeatures(f.B), C: readFeatures(f.C), I: readFeatures(f.I) },
-    upstands: o.upstands === true,
+    features: { A: suited(product, readFeatures(f.A)), B: suited(product, readFeatures(f.B)), C: suited(product, readFeatures(f.C)), I: suited(product, readFeatures(f.I)) },
+    upstands: o.upstands === true && !!p.upstand,
   };
 }
 

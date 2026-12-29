@@ -168,7 +168,7 @@ export function outline(d: Design, t: Top): Piece[] {
   let shape: MultiPolygon = [[ring(pts)]];
   try {
     if (gone.length) shape = pc.difference(shape, ...gone.map((g) => [ring(g)]));
-    const j = jointAt(planTop(L, D, d.thickness));
+    const j = jointAt(planTop(L, D, d));
     if (j !== null) {
       const half = (a: number, b: number) => pc.intersection(shape, [ring([[a, -10], [b, -10], [b, D + 10], [a, D + 10]])]);
       shape = [...half(-10, j), ...half(j, L + 10)];

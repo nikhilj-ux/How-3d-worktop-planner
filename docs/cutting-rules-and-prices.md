@@ -34,15 +34,31 @@ The kitchen adds a few rules of its own:
 | --- | --- | --- |
 | A sink, hob or hole from a joint, including a corner joint | 50mm | Calculator |
 | Between a sink and a hob | 50mm | Calculator |
-| Upstand, 3M | £45.00 | |
+| Upstand | The shop's price for that worktop | Shop |
 
 The calculator has lower limits than live for sinks and hobs: 50mm from an end and 40mm from the front
 and back. The prototype follows live.
 
 ## Boards
 
-Prime Oak prices and stock are a copy taken on 29 December 2026, in `catalogue.ts`. The live builder
-must read them from the shop.
+Prices, sizes and stock for all 51 worktops in stock are a copy of the shop, in `prototype/src/lib/products.json`.
+Refresh it with `python3 scripts/read_shop.py` from the `prototype` folder. The live builder must read them from
+the shop.
+
+**Laminate** is sold as whole boards. We charge for the boards and nothing for cutting or joining. A sink we sell
+is still charged. Sinks, hobs and holes are a guide for the fitter.
+
+**Upstands** use the shop's matching upstand for each worktop: its own length, height and price. Five worktops have
+none in stock, so the choice is not shown for them.
+
+Usual depths, until a size is typed (**assumed**, from the narrowest common board):
+
+| | On a wall | Island |
+| --- | --- | --- |
+| Solid wood | 620mm | 930mm |
+| Compact laminate | 645mm | 950mm |
+| Solid surface | 650mm | 900mm |
+| Laminate | 600mm | 900mm |
 
 ## The example kitchen
 

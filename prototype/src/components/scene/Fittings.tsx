@@ -3,8 +3,10 @@ import { useEffect, useMemo } from "react";
 import { CatmullRomCurve3 } from "three";
 import type { Box, Design, Features, Sink } from "@/lib/design";
 import type { Layout, Top } from "@/lib/layout";
+import { grooveColor } from "@/lib/looks";
 import { trimFor } from "@/lib/outline";
 import { boxOf, tapPoint } from "@/lib/rules";
+import { useStore } from "@/store";
 import { bowl, M, rim, tapCurvePoints, topMatrix, UNIT_TOP } from "./geometry";
 
 const BLACK = "#1c1d1e";
@@ -88,13 +90,14 @@ function Tap({ at }: { at: [number, number, number] }) {
   );
 }
 
-/** Drainage grooves, drawn as dark lines just above the wood. */
+/** Drainage grooves, drawn as lines just above the worktop, in the colour of what is under its surface. */
 function Grooves({ x, y, long, wide, z }: { x: number; y: number; long: number; wide: number; z: number }) {
+  const color = useStore((s) => grooveColor(s.design.product));
   const n = 7;
   return Array.from({ length: n }, (_, i) => (
     <mesh key={i} position={[x * M, (y - wide / 2 + (wide * (i + 0.5)) / n) * M, z * M + 0.0004]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.04]}>
       <capsuleGeometry args={[0.0045, long * M, 4, 12]} />
-      <meshStandardMaterial color="#6d4424" roughness={0.7} />
+      <meshStandardMaterial color={color} roughness={0.7} />
     </mesh>
   ));
 }

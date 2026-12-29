@@ -1,8 +1,10 @@
-// Prime Oak boards, copied from the cut-list calculator's catalogue on 29 Dec 2026.
-// A snapshot for the prototype: the live builder must read prices and stock from the shop.
+// Every worktop that is in stock, with its sizes and prices. products.json is a copy of the shop, made by
+// scripts/read_shop.py. The live builder must read prices and stock from the shop itself.
 // All money is in pence, all sizes in millimetres.
+import data from "./products.json";
 
-export type Thickness = 20 | 27 | 40;
+export type Thickness = number;
+export type Kind = "wood" | "compact" | "laminate" | "surface";
 
 export interface Board {
   length: number;
@@ -13,51 +15,57 @@ export interface Board {
   was?: number;
   inStock: boolean;
 }
+export interface Upstand {
+  length: number;
+  height: number;
+  thickness: number;
+  price: number;
+}
+export interface Product {
+  id: string;
+  kind: Kind;
+  /** As the shop writes it. */
+  name: string;
+  boards: Board[];
+  /** The matching upstand, when the shop has one in stock. */
+  upstand: Upstand | null;
+}
 
-const row = (length: number, width: number, thickness: Thickness, pounds: number, inStock = true): Board => ({
-  length,
-  width,
-  thickness,
-  price: Math.round(pounds * 100),
-  inStock,
-});
+const KINDS: Kind[] = ["wood", "compact", "laminate", "surface"];
+export const KIND_NAME: Record<Kind, string> = { wood: "Solid Wood", compact: "Compact Laminate", laminate: "Laminate", surface: "Solid Surface" };
 
-export const CHECKED_ON = "29 December 2026";
+export const PRODUCTS: Product[] = data.products.map((p) => ({
+  id: p.id,
+  kind: KINDS.find((k) => k === p.kind)!,
+  name: p.name,
+  boards: (p.boards as [number, number, number, number, number | null, boolean][]).map(([length, width, thickness, price, was, inStock]) => ({ length, width, thickness, price, ...(was ? { was } : {}), inStock })),
+  upstand: p.upstand ? { length: p.upstand[0], height: p.upstand[1], thickness: p.upstand[2], price: p.upstand[3] } : null,
+}));
+const BY_ID = new Map(PRODUCTS.map((p) => [p.id, p]));
+export const FIRST_PRODUCT = "prime-oak-worktop";
+export const productOf = (id: string): Product => BY_ID.get(id) ?? BY_ID.get(FIRST_PRODUCT)!;
+export const isProduct = (id: unknown): id is string => typeof id === "string" && BY_ID.has(id);
 
-export const BOARDS: Board[] = [
-  row(4000, 620, 20, 310, false),
-  row(3000, 620, 20, 230),
-  row(2000, 620, 20, 160),
-  row(4000, 720, 27, 430, false),
-  row(4000, 620, 27, 295),
-  row(3000, 1240, 27, 530),
-  row(3000, 930, 27, 350, false),
-  row(3000, 720, 27, 290, false),
-  row(3000, 620, 27, 220, false),
-  row(2000, 1240, 27, 410),
-  row(2000, 930, 27, 240, false),
-  row(2000, 720, 27, 215),
-  row(2000, 620, 27, 165),
-  row(1500, 1240, 27, 360),
-  row(1500, 930, 27, 210, false),
-  row(1500, 720, 27, 190, false),
-  row(1500, 620, 27, 150, false),
-  row(4000, 720, 40, 540),
-  { ...row(4000, 620, 40, 394.25), was: 41500 },
-  row(3000, 1240, 40, 750),
-  row(3000, 930, 40, 460.4),
-  row(3000, 720, 40, 340),
-  { ...row(3000, 620, 40, 261.25), was: 27500 },
-  row(2000, 1240, 40, 500),
-  row(2000, 930, 40, 316.2),
-  row(2000, 720, 40, 245),
-  row(2000, 620, 40, 215),
-  row(1500, 1240, 40, 400),
-  row(1500, 930, 40, 298),
-  row(1500, 720, 40, 220),
-  row(1500, 620, 40, 190),
-  row(1000, 620, 40, 130),
-];
+/** The thicknesses we can supply today, thinnest first. */
+export const thicknesses = (p: Product): Thickness[] => [...new Set(p.boards.filter((b) => b.inStock).map((b) => b.thickness))].sort((a, b) => a - b);
+/** The thickness with the most boards in stock. */
+export const usualThickness = (p: Product): Thickness => {
+  const count = (t: Thickness) => p.boards.filter((b) => b.inStock && b.thickness === t).length;
+  return thicknesses(p).sort((a, b) => count(b) - count(a) || b - a)[0];
+};
+/** The live builder adds "Worktop" when the name has none, as in Gold Vein Compact Worktop. */
+export const worktopName = (name: string) => (/worktop/i.test(name) ? name : `${name} Worktop`);
+export const fromPrice = (p: Product) => Math.min(...p.boards.filter((b) => b.inStock).map((b) => b.price));
+
+/** The usual depth of a worktop on a wall, and of an island, so the first estimate fits a normal board. */
+export const USUAL_DEPTH: Record<Kind, { wall: number; island: number }> = {
+  wood: { wall: 620, island: 930 },
+  compact: { wall: 645, island: 950 },
+  laminate: { wall: 600, island: 900 },
+  surface: { wall: 650, island: 900 },
+};
+
+export const CHECKED_ON = new Date(`${data.checked}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /** Read from the live builder on 29 Dec 2026. */
 export const FEES = {
@@ -65,6 +73,8 @@ export const FEES = {
   firstCut: 1795,
   nextCut: 1250,
   edgePerMetre: 950,
+  /** Compact laminate and solid surface have a bevel in place of an edge profile. */
+  bevelPerMetre: 1200,
   oil: { 3: 2520, 5: 3600 },
   oilWas: { 3: 2800, 5: 4000 },
   bars: { 1: 6500, 2: 9500, 3: 11500 },
@@ -81,8 +91,6 @@ export const FEES = {
   joint: { standard: 3700, cookie: 3000, combo: 5800 },
   irregular: 4800,
   angled: 4500,
-  /** Not on the live builder. */
-  upstand3m: 4500,
 } as const;
 
 export const pounds = (pence: number) =>

@@ -1,4 +1,4 @@
-import { BOARDS, FEES, sizeName, type Board, type Thickness } from "./catalogue";
+import { FEES, productOf, sizeName, type Board, type Thickness } from "./catalogue";
 import { TOP_NAME, type Design, type FeatureId, type TopId } from "./design";
 import { CORNER_NAME, CORNERS, EDGE, FIT_NAME, JOINT_NAME, modelOf, OIL_NAME, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL } from "./features";
 import { allowance, layout, type Top } from "./layout";
@@ -20,26 +20,33 @@ export type TopPlan =
   | { ok: true; pieces: Piece[]; boards: number; offcuts: Offcut[] }
   | { ok: false; why: "too-long" | "too-deep"; longest: number; deepest: number };
 
-export const stock = (t: Thickness) => BOARDS.filter((b) => b.inStock && b.thickness === t);
+/** What the boards are made of: any design will do. */
+export interface Stuff {
+  product: string;
+  thickness: Thickness;
+}
+export const stock = (m: Stuff) => productOf(m.product).boards.filter((b) => b.inStock && b.thickness === m.thickness);
+/** Laminate is sold as whole boards. The customer's fitter cuts it, so we charge for no cutting. */
+export const wholeBoards = (m: Stuff) => productOf(m.product).kind === "laminate";
 
 const cutsFor = (b: Board, length: number, depth: number) => (b.length !== length ? 1 : 0) + (b.width !== depth ? 1 : 0);
 
-function bestBoard(length: number, depth: number, t: Thickness): Board | null {
-  const cost = (b: Board) => b.price + cutsFor(b, length, depth) * FEES.nextCut;
-  const fits = stock(t).filter((b) => b.length >= length && b.width >= depth);
+function bestBoard(length: number, depth: number, m: Stuff): Board | null {
+  const cost = (b: Board) => b.price + (wholeBoards(m) ? 0 : cutsFor(b, length, depth) * FEES.nextCut);
+  const fits = stock(m).filter((b) => b.length >= length && b.width >= depth);
   return fits.sort((a, b) => cost(a) - cost(b) || a.length * a.width - b.length * b.width)[0] ?? null;
 }
 
-export function longestBoard(depth: number, t: Thickness): number {
-  return Math.max(0, ...stock(t).filter((b) => b.width >= depth).map((b) => b.length));
+export function longestBoard(depth: number, m: Stuff): number {
+  return Math.max(0, ...stock(m).filter((b) => b.width >= depth).map((b) => b.length));
 }
 
-export function planTop(length: number, depth: number, t: Thickness): TopPlan {
-  const longest = longestBoard(depth, t);
-  const deepest = Math.max(0, ...stock(t).map((b) => b.width));
+export function planTop(length: number, depth: number, m: Stuff): TopPlan {
+  const longest = longestBoard(depth, m);
+  const deepest = Math.max(0, ...stock(m).map((b) => b.width));
   if (!longest) return { ok: false, why: "too-deep", longest, deepest };
   const piece = (len: number): Piece | null => {
-    const board = bestBoard(len, depth, t);
+    const board = bestBoard(len, depth, m);
     return board && { length: len, board, cuts: cutsFor(board, len, depth) };
   };
   const done = (pieces: Piece[]): TopPlan => ({
@@ -59,12 +66,12 @@ export function planTop(length: number, depth: number, t: Thickness): TopPlan {
 
   // Two pieces: the first is a whole board, the second is what is left. Cheapest pair wins.
   let best: { pieces: Piece[]; cost: number } | null = null;
-  const firsts = new Set(stock(t).filter((b) => b.width >= depth).map((b) => b.length));
+  const firsts = new Set(stock(m).filter((b) => b.width >= depth).map((b) => b.length));
   for (const first of firsts) {
     const rest = length - first;
     if (rest < MIN_PIECE || rest > longest) continue;
     const pieces = [piece(first)!, piece(rest)!];
-    const cost = pieces.reduce((a, p) => a + p.board.price + p.cuts * FEES.nextCut, 0);
+    const cost = pieces.reduce((a, p) => a + p.board.price + (wholeBoards(m) ? 0 : p.cuts * FEES.nextCut), 0);
     if (!best || cost < best.cost) best = { pieces, cost };
   }
   return best ? done(best.pieces) : { ok: false, why: "too-long", longest, deepest };
@@ -93,20 +100,24 @@ export interface Quote {
   plans: Partial<Record<TopId, TopPlan>>;
 }
 
+/** How many upstands go along the walls. */
 export function upstandLengths(d: Design): number {
+  const long = productOf(d.product).upstand?.length ?? 3000;
   const runs = layout(d)
     .tops.filter((t) => t.id !== "I")
     .map((t) => (t.leftEnd === "stops" || t.rightEnd === "stops" ? t.length + d.sizes.A.depth : t.length));
-  return runs.reduce((a, r) => a + Math.ceil(r / 3000), 0);
+  return runs.reduce((a, r) => a + Math.ceil(r / long), 0);
 }
 
 /** What the customer sees for one feature, worded as on the live builder. Null when it is not chosen. */
-export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.length, t.depth, d.thickness)): Line | null {
+export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.length, t.depth, d)): Line | null {
   const f = d.features[t.id];
+  const guide = wholeBoards(d);
   const line = (price: number, detail: string, note = ""): Line => ({ id, label: TOOL[id].title, price, detail: note.trim() ? `${detail} | Comment: ${note.trim()}` : detail });
   const at = (x: { left: number; back: number }) => `Position: ${x.left}mm from left, ${x.back}mm from back`;
   switch (id) {
     case "cut": {
+      if (guide) return null;
       const cuts = plan.ok ? plan.pieces.reduce((a, p) => a + p.cuts, 0) : 0;
       if (!plan.ok || !cuts) return null;
       const keep = f.cut?.keep ? f.cut : null;
@@ -119,6 +130,11 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.l
       const run = f.edge.sides.reduce((a, s) => a + (s === "back" || s === "face" ? t.length : t.depth), 0);
       const sides = SIDES.filter((s) => f.edge!.sides.includes(s)).map((s) => SIDE_NAME[s]);
       return line(Math.round((run / 1000) * FEES.edgePerMetre), `${EDGE[f.edge.profile].name} · Sides: ${sides.join(", ")}`, f.edge.note);
+    }
+    case "bevel": {
+      if (!f.bevel?.sides.length) return null;
+      const run = f.bevel.sides.reduce((a, s) => a + (s === "back" || s === "face" ? t.length : t.depth), 0);
+      return line(Math.round((run / 1000) * FEES.bevelPerMetre), `Sides: ${SIDES.filter((s) => f.bevel!.sides.includes(s)).map((s) => SIDE_NAME[s]).join(", ")}`, f.bevel.note);
     }
     case "oil":
       return f.oil?.coats ? line(Math.round((t.length / 1000) * FEES.oil[f.oil.coats]), OIL_NAME[f.oil.coats], f.oil.note) : null;
@@ -140,16 +156,16 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.l
     }
     case "hob":
       if (!f.hob) return null;
-      return line(FEES.hobCutout, f.hob.later ? "Hob cut measurements to be confirmed before fabrication" : `Size: ${f.hob.w} × ${f.hob.d}mm | ${at(f.hob)}`, f.hob.note);
+      return line(guide ? 0 : FEES.hobCutout, f.hob.later ? "Hob cut measurements to be confirmed before fabrication" : `Size: ${f.hob.w} × ${f.hob.d}mm | ${at(f.hob)}`, f.hob.note);
     case "sink": {
       const s = f.sink;
       if (!s) return null;
       const model = s.own ? null : modelOf(s.series, s.model);
       const extras: string[] = [];
-      let price: number = FEES.sinkCutout + (model?.price ?? 0);
+      let price: number = (guide ? 0 : FEES.sinkCutout) + (model?.price ?? 0);
       if (s.fit && (s.own || model)) {
         if (s.tap) {
-          price += FEES.sinkTap;
+          if (!guide) price += FEES.sinkTap;
           extras.push(s.tap.later ? "Tap hole (to be confirmed)" : `Tap hole (${s.tap.dia}mm, ${s.tap.center ? "centred on sink" : `${s.tap.left}mm from left, ${s.tap.back}mm from back`})`);
         }
         if (s.grooveLeft) extras.push(`Drainage groove left: ${s.grooveLeft}mm`);
@@ -173,7 +189,7 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.l
     case "holes":
       if (!f.holes?.items.length) return null;
       return line(
-        f.holes.items.length * FEES.hole,
+        guide ? 0 : f.holes.items.length * FEES.hole,
         f.holes.items.map((h, i) => `Type: Hole ${i + 1} | ${h.later ? "Measurements to be confirmed before fabrication" : `Diameter: ${h.dia}mm | ${at(h)}`}`).join("\n"),
         f.holes.note,
       );
@@ -203,7 +219,7 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planTop(t.l
   }
 }
 
-const ORDER: FeatureId[] = ["cut", "edge", "oil", "bar", "ellipse", "radius", "hob", "sink", "holes", "joints", "irregular", "angled"];
+const ORDER: FeatureId[] = ["cut", "edge", "bevel", "oil", "bar", "ellipse", "radius", "hob", "sink", "holes", "joints", "irregular", "angled"];
 
 export function quote(d: Design): Quote {
   const groups: Group[] = [];
@@ -212,13 +228,14 @@ export function quote(d: Design): Quote {
   let boards = 0;
 
   for (const t of layout(d).tops) {
-    const plan = planTop(t.length, t.depth, d.thickness);
+    const plan = planTop(t.length, t.depth, d);
     plans[t.id] = plan;
     const lines: Line[] = [];
     if (plan.ok) {
       boards += plan.boards;
       offcuts.push(...plan.offcuts.map((o) => ({ ...o, top: t.id })));
-      if (plan.pieces.length > 1) lines.push({ label: TOOL.joints.title, detail: "Type: Butt joint | To make one long worktop", price: FEES.joint.standard * 2 });
+      if (plan.pieces.length > 1 && wholeBoards(d)) lines.push({ label: "Joint", detail: "Your fitter joins the two boards", price: 0 });
+      else if (plan.pieces.length > 1) lines.push({ label: TOOL.joints.title, detail: "Type: Butt joint | To make one long worktop", price: FEES.joint.standard * 2 });
     }
     for (const id of ORDER) {
       const l = featureLine(d, t, id, plan);
@@ -232,9 +249,10 @@ export function quote(d: Design): Quote {
       lines,
     });
   }
-  if (d.upstands) {
+  const up = productOf(d.product).upstand;
+  if (d.upstands && up) {
     const k = upstandLengths(d);
-    groups.push({ id: "finish", title: "Whole kitchen", price: null, lines: [{ label: "Upstands", detail: `80mm high | ${k} × 3M`, price: k * FEES.upstand3m }] });
+    groups.push({ id: "finish", title: "Whole kitchen", price: null, lines: [{ label: "Upstands", detail: `${up.height}mm high | ${k} × ${up.length / 1000}M`, price: k * up.price }] });
   }
 
   const total = groups.reduce((a, g) => a + (g.price ?? 0) + g.lines.reduce((b, l) => b + l.price, 0), 0);
@@ -255,7 +273,7 @@ export function bestSaving(d: Design): Saving | null {
   const now = quote(d);
   let best: Saving | null = null;
   for (const t of layout(d).tops) {
-    for (const b of stock(d.thickness)) {
+    for (const b of stock(d)) {
       const length = b.length <= t.length && t.length - b.length <= 100 ? b.length : t.length;
       const depth = b.width <= t.depth && t.depth - b.width <= 30 ? b.width : t.depth;
       if (length === t.length && depth === t.depth) continue;

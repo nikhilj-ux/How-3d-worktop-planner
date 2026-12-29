@@ -16,6 +16,7 @@ export interface Tool {
 export const TOOLS: Tool[] = [
   { id: "cut", icon: "cut_to_size", name: "Cut to size", title: "Cut to Size", star: true, text: "Please enter the sizes below to cut the worktop. All sizes are in millimetres." },
   { id: "edge", icon: "edge_profile", name: "Edge profile", title: "Edge Profile", star: true, text: "Choose an edge profile and the sides it should be applied to." },
+  { id: "bevel", icon: "edge_profile", name: "Bevel edge", title: "Bevel Edge", star: true, text: "Select the edges to apply Bevel edge" },
   { id: "oil", icon: "oiling", name: "Oiling", title: "Oiling", star: true, text: "Please select the type of oiling that you would like to add to your worktop." },
   {
     id: "bar",
@@ -57,6 +58,9 @@ export const SPOT_NAME: Record<Spot, string> = {
   "bottom-center": "Bottom Centre",
   "bottom-right": "Bottom Right",
 };
+
+/** Live does not say how deep its bevel is. 2mm matches its photos. */
+export const BEVEL = 2;
 
 export type Cut = { kind: "round" | "chamfer"; size: number };
 export const EDGES: { id: EdgeId; name: string; top: Cut; bottom: Cut | null }[] = [

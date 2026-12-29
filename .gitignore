@@ -8,3 +8,7 @@ node_modules/
 blender/blend/out/
 __pycache__/
 *.blend1
+
+# Fetched by blender/textures/fetch.py
+blender/photos/shoot/
+blender/photos/shop/

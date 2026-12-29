@@ -34,6 +34,22 @@ which hides the size and position boxes.
   Line (LN1000.500.15 £130, LN1000.500 £120, LN860.500 £95, each left or right). Undermount and Belfast
   offer Micro and Undermount. Overmount offers Micro and Line.
 
+## Compact laminate and solid surface
+
+Compact was read from live on 29 December 2026 with Gold Vein Compact, 3M x 950 x 12mm. The tools are the same as
+for wood, with the same fields, limits and prices, except:
+
+| Tool | Compact laminate and solid surface |
+| --- | --- |
+| Edge profile, Oiling, Steel reinforcement (T-bar) | Not offered |
+| Bevel edge | "Bevelled edges location": Back, Face, Left, Right. £12.00 per metre of each side |
+
+- Read in full on compact: Cut to size, Bevel edge, Ellipse ends, Radius corners, Hob cutout and Butt joints. The
+  other panels were not opened. For solid surface, only the list of tools was read, not its panels.
+- Live's own guide says compact boards already have polished bevels, top and bottom. The shop's pages say "Square &
+  Unfinished". See the open questions.
+- The order of worktops, their names and "Up to 5% off" labels come from live. We show "Sale" instead.
+
 ## Where the prototype differs, on purpose
 
 - UK spelling throughout: millimetres and centre. Live mixes these with millimeters and center.

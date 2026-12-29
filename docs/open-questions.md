@@ -15,6 +15,17 @@ The prototype follows the live builder, or uses a sensible guess, until then.
 - [Confirm how custom offcuts are charged](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/17)
 - [Get flat, high-resolution pictures of every product](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/19)
 
+Found while adding the other worktops, and not yet GitHub issues:
+
+- **Full Stave Oak photos look swapped on the shop.** The first photo of Full Stave Deluxe Oak is of the board filed
+  in Drive as *Rustic*, and the first photo of the Rustic one is of the *Standard* board. The 3D follows the names.
+- **Bella Bianche Dark Core** says its core is White on the shop. It is out of stock, so it is not in the builder.
+- **Bevels on compact.** Live says they come as standard. The shop says boards are square and unfinished.
+- **Cores the shop does not state:** Pure Matt Black, Cloudy Cement, Distressed Oak, Terra Concrete and Terrazzo.
+  Their photos show black, so the 3D uses black.
+- **The gap at the wall** is 5mm for every material. Only solid wood is confirmed.
+- **Undermount sinks in laminate.** The builder lets a customer place one as a guide. Should it?
+
 ## Still to build
 
 - [Read live prices and stock from the shop](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/7)

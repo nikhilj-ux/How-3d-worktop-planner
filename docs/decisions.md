@@ -14,6 +14,14 @@ What has been agreed so far. If one changes, edit it here and say why.
 - **Everything works on a phone.** 3D on top, options below. Anything you can drag, you can also type.
 - **UK wording throughout:** worktop, hob, tap, millimetres, inc. VAT.
 
+## Worktops
+
+- Only worktops that are on live **and in stock** (29 December 2026). That is 51: 11 solid wood, 25 compact laminate,
+  13 laminate and 2 solid surface. This replaces the plan of starting with 8.
+- Each one is made from House of Worktops' own photos, and checked beside its shop photo.
+- Changing worktop keeps the kitchen, moves untyped sizes to that material's usual ones, and drops features it
+  cannot have.
+
 ## Match the live builder
 
 Agreed on 29 December 2026: field names, options, wording, limits and prices are **the same as the live

@@ -1,8 +1,9 @@
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Matrix4, Path, Shape, ShapeUtils, Vector2, Vector3 } from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { EdgeId, Side } from "@/lib/design";
-import { EDGE, type Cut } from "@/lib/features";
+import type { Side } from "@/lib/design";
+import type { Cut } from "@/lib/features";
 import type { Top } from "@/lib/layout";
+import type { Look } from "@/lib/looks";
 import type { Loop, P, Piece } from "@/lib/outline";
 
 /** Millimetres to metres. */
@@ -31,10 +32,18 @@ export function roundedRect(path: Path, x: number, y: number, w: number, d: numb
   return path;
 }
 
-const TILE_U = 4;
-const TILE_V = 1;
 /** Plain edges get a hair of a chamfer, so they catch the light. */
 const PLAIN: Cut = { kind: "chamfer", size: 1.2 };
+
+/** The shape of each side that is not plain. */
+export type Edges = Partial<Record<Side, { top: Cut; bottom: Cut | null }>>;
+/** Where a worktop starts on its picture, in millimetres. */
+export interface Skin {
+  look: Look;
+  at: [number, number];
+  /** An upstand stands on its edge, so its cut edges are the top and the ends. */
+  standing?: boolean;
+}
 
 /** How far an edge shape steps back, this far in from the top or bottom face. */
 const step = (c: Cut, from: number) =>
@@ -66,11 +75,10 @@ function inset(loop: Loop, by: number[]): P[] {
 }
 
 /** One piece of worktop, with each side's own edge profile. Millimetres in, metres out. */
-export function solid(piece: Piece, thickness: number, edge: { profile: EdgeId; sides: Side[] } | null, offset: [number, number]): BufferGeometry {
-  const shaped = edge ? EDGE[edge.profile] : null;
+export function solid(piece: Piece, thickness: number, edges: Edges, skin: Skin): BufferGeometry {
   const cuts = (side: Side | null) => {
-    const on = shaped && side && edge!.sides.includes(side);
-    return { top: on ? shaped.top : PLAIN, bottom: (on && shaped.bottom) || PLAIN };
+    const e = side && edges[side];
+    return { top: e ? e.top : PLAIN, bottom: (e && e.bottom) || PLAIN };
   };
   const loops = [piece.outer, ...piece.holes];
   // Every stretch uses the same heights, so neighbouring edge shapes meet exactly at the corners.
@@ -79,9 +87,9 @@ export function solid(piece: Piece, thickness: number, edge: { profile: EdgeId; 
     const n = c.kind === "round" ? 6 : 1;
     for (let i = 1; i <= n; i++) heights.add(up(c.size * (1 - Math.cos((Math.PI / 2) * (i / n)))));
   };
-  if (shaped) {
-    add(shaped.top, (n) => thickness - n);
-    if (shaped.bottom) add(shaped.bottom, (n) => n);
+  for (const e of Object.values(edges)) {
+    add(e.top, (n) => thickness - n);
+    if (e.bottom) add(e.bottom, (n) => n);
   }
   const levels = [...heights].filter((z) => z >= 0 && z <= thickness).sort((a, b) => a - b);
   const rings = levels.map((z) =>
@@ -97,6 +105,8 @@ export function solid(piece: Piece, thickness: number, edge: { profile: EdgeId; 
   );
 
   const pos: number[] = [];
+  /** For each triangle: 0 the top and bottom, 1 a side of the worktop, 2 the inside of a cut-out. */
+  const part: number[] = [];
   const put = (p: P, z: number) => pos.push(p[0] * M, p[1] * M, z * M);
   for (let k = 0; k + 1 < levels.length; k++)
     loops.forEach((l, h) => {
@@ -110,13 +120,17 @@ export function solid(piece: Piece, thickness: number, edge: { profile: EdgeId; 
         put(lo[i], levels[k]);
         put(hi[n], levels[k + 1]);
         put(hi[i], levels[k + 1]);
+        part.push(...(h || !l.sides[i] ? [2, 2] : [1, 1]));
       });
     });
   const cap = (k: number, flip: boolean) => {
     const [outer, ...holes] = rings[k];
     const all = [outer, ...holes].flat();
     const v = (l: P[]) => l.map((p) => new Vector2(p[0], p[1]));
-    for (const [a, b, c] of ShapeUtils.triangulateShape(v(outer), holes.map(v))) for (const i of flip ? [a, c, b] : [a, b, c]) put(all[i], levels[k]);
+    for (const [a, b, c] of ShapeUtils.triangulateShape(v(outer), holes.map(v))) {
+      for (const i of flip ? [a, c, b] : [a, b, c]) put(all[i], levels[k]);
+      part.push(0);
+    }
   };
   cap(0, true);
   cap(levels.length - 1, false);
@@ -127,23 +141,61 @@ export function solid(piece: Piece, thickness: number, edge: { profile: EdgeId; 
   const g = toCreasedNormals(raw, 0.6);
   if (g !== raw) raw.dispose();
 
-  // Grain runs along the worktop and wraps over the edges.
+  // The pattern runs along the worktop and wraps over the edges. A triangle is one kind of surface all over, so
+  // everything here is worked out from its own flat direction.
+  const { look, at, standing } = skin;
+  const [TU, TV] = look.tile;
   const p = g.getAttribute("position");
-  const n = g.getAttribute("normal");
   const uv = new Float32Array(p.count * 2);
-  for (let i = 0; i < p.count; i++) {
-    let u = p.getX(i);
-    let v = p.getY(i);
-    const drop = thickness * M - p.getZ(i);
-    if (Math.abs(n.getZ(i)) < 0.75) {
-      if (Math.abs(n.getX(i)) > Math.abs(n.getY(i))) u += Math.sign(n.getX(i)) * drop;
-      else v += Math.sign(n.getY(i)) * drop;
+  /** What the material needs to draw a cut edge: which part, how square on to the grain, and the height in mm. */
+  const cut = new Float32Array(p.count * 3);
+  const a = new Vector3();
+  const b = new Vector3();
+  const c = new Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, i + 1).sub(a);
+    c.fromBufferAttribute(p, i + 2).sub(a);
+    const n = b.cross(c).normalize();
+    const wall = Math.abs(n.z) < 0.98;
+    const end = Math.abs(n.x) > Math.abs(n.y);
+    const side = standing ? (Math.abs(n.y) > 0.5 ? 0 : 1) : wall ? part[i / 3] : 0;
+    for (let k = i; k < i + 3; k++) {
+      const x = p.getX(k) / M;
+      const y = p.getY(k) / M;
+      const drop = thickness - p.getZ(k) / M;
+      let u = x + at[0];
+      // Pictures are measured down from their top, and worktops up from their front edge.
+      let v = at[1] - y;
+      if (wall && look.rows) {
+        // Wood. An end shows each stave's own colour. A long side carries on down the stave it was cut from.
+        if (end) u -= Math.sign(n.x) * 5;
+        else v = alongStave(v, Math.sign(n.y), drop, look.rows, TV);
+      } else if (wall && end) u += Math.sign(n.x) * drop;
+      else if (wall) v -= Math.sign(n.y) * drop;
+      uv[k * 2] = u / TU;
+      uv[k * 2 + 1] = 1 - v / TV;
+      cut[k * 3] = side;
+      cut[k * 3 + 1] = wall ? Math.abs(n.x) / Math.hypot(n.x, n.y) : 0;
+      cut[k * 3 + 2] = thickness - drop;
     }
-    uv[i * 2] = u / TILE_U + offset[0];
-    uv[i * 2 + 1] = v / TILE_V + offset[1];
   }
   g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setAttribute("cut", new Float32BufferAttribute(cut, 3));
   return g;
+}
+
+/** Folds the front of a worktop back into the row of staves at its edge, so the edge is one stave, not two. */
+function alongStave(v: number, out: number, drop: number, rows: number[], tile: number): number {
+  const m = ((v % tile) + tile) % tile;
+  // Just inside the edge, so a worktop that starts on a line between staves uses the one it is made of.
+  const inside = (((m + out * 2) % tile) + tile) % tile;
+  let i = rows.length - 1;
+  while (i > 0 && rows[i] > inside) i--;
+  const from = rows[i];
+  const to = rows[i + 1] ?? tile;
+  const room = Math.max(4, (out > 0 ? to - inside : inside - from) - 1);
+  return v + out * (2 + Math.min(drop, 40) * Math.min(1, room / 40));
 }
 
 /** An open-topped bowl. The top of the rim is at z = 0. */
