@@ -77,7 +77,7 @@ export interface Option<T> {
   off?: string;
 }
 /** One choice from a few. Behaves as radio buttons for keyboards and screen readers. */
-export function Choice<T extends string | number | boolean>({ label, options, value, onChange, pairs }: { label: string; options: Option<T>[]; value: T; onChange: (v: T) => void; /** Two to a row with more room, for longer names. */ pairs?: boolean }) {
+export function Choice<T extends string | number | boolean>({ label, options, value, onChange, pairs }: { label: string; options: Option<T>[]; value: T; onChange: (v: T) => void; /** Two to a row, with the radio button showing. */ pairs?: boolean }) {
   const name = useId();
   return (
     <fieldset>
@@ -87,7 +87,7 @@ export function Choice<T extends string | number | boolean>({ label, options, va
           <label
             key={String(o.value)}
             title={o.off}
-            className={`grid ${pairs ? "min-h-12" : "min-h-11"} place-items-center rounded-lg px-1.5 text-center text-sm leading-tight has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-leaf ${
+            className={`${pairs ? "flex min-h-12 items-center justify-center gap-2" : "grid min-h-11 place-items-center"} rounded-lg px-1.5 text-center text-sm leading-tight has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-leaf ${
               o.off
                 ? "border border-line bg-fill text-ink-3"
                 : o.value === value
@@ -95,7 +95,7 @@ export function Choice<T extends string | number | boolean>({ label, options, va
                   : "cursor-pointer border border-line-2 bg-white hover:border-ink-3"
             }`}
           >
-            <input type="radio" name={name} className="sr-only" disabled={!!o.off} checked={o.value === value} onChange={() => onChange(o.value)} />
+            <input type="radio" name={name} className={pairs ? "size-4 shrink-0 accent-leaf outline-none" : "sr-only"} disabled={!!o.off} checked={o.value === value} onChange={() => onChange(o.value)} />
             {o.label}
           </label>
         ))}
