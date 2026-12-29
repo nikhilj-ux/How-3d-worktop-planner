@@ -56,6 +56,10 @@ for wood, with the same fields, limits and prices, except:
 - Fields start with sensible numbers, not 0, so the hob or sink shows up in 3D straight away.
 - It also checks things live cannot know: 50mm from a corner or in-line joint, and 50mm between cut-outs.
 - Butt joints: it picks the side that meets the next worktop, and offers to add the matching joint.
+- Butt joints are drawn on top of the worktop while the panel is open, like the T-bar. Live draws a bar for bolts and
+  three dots for dowels. We draw three bolts in their pockets and three dowels, and each worktop shows its own half, so
+  a missing matching joint is easy to see. **Three dowels comes from live. Three bolts is the usual number for a
+  600mm worktop, not a figure from the workshop.** Sizes and spacing are a guide too: see `lib/joints.ts`.
 - Edge profile, oiling and T-bar can be copied to every worktop.
 - The shortest worktop is 300mm. Live allows 20mm.
 - Upstands are extra. Live does not have them.

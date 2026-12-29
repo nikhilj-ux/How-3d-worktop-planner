@@ -2,7 +2,7 @@
 // Small drawings of a worktop for choosing sides, corners and joint places, as on the live builder.
 import { useId, type ReactNode } from "react";
 import { EDGES } from "@/lib/features";
-import type { EdgeId, Side } from "@/lib/design";
+import type { EdgeId, JointType, Side } from "@/lib/design";
 
 const WOOD = "bg-[#ecdac8]";
 
@@ -37,7 +37,7 @@ export function SidePicker<S extends Side>({ label, sides, value, onToggle }: { 
 }
 
 /** Tick places around the edge, on a three by three grid with the middle left out. */
-export function SpotPicker<T extends string>({ label, spots, value, onToggle }: { label: string; spots: { id: T; name: string; row: 1 | 2 | 3; col: 1 | 2 | 3 }[]; value: T[]; onToggle: (s: T) => void }) {
+export function SpotPicker<T extends string>({ label, spots, value, onToggle, mark }: { label: string; spots: { id: T; name: string; row: 1 | 2 | 3; col: 1 | 2 | 3 }[]; value: T[]; onToggle: (s: T) => void; mark?: ReactNode }) {
   const name = useId();
   const rows = spots.some((s) => s.row === 2) ? 3 : 2;
   return (
@@ -52,10 +52,48 @@ export function SpotPicker<T extends string>({ label, spots, value, onToggle }: 
           >
             <input type="checkbox" name={name} checked={value.includes(s.id)} onChange={() => onToggle(s.id)} className="sr-only" />
             {s.name}
+            {mark}
           </label>
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/** What each place gets, as on the live builder: a bar for bolts, dots for dowels, or both. */
+export function JointMark({ type }: { type: JointType }) {
+  return (
+    <span aria-hidden className={`flex h-2.5 w-10 items-center justify-evenly rounded-xs ${type === "cookie" ? "" : "bg-current/35"}`}>
+      {type !== "standard" && [0, 1, 2].map((i) => <span key={i} className="size-2 rounded-full bg-current" />)}
+    </span>
+  );
+}
+
+/** What the drawing on the worktop shows. */
+export function JointKey({ type }: { type: JointType }) {
+  return (
+    <div className="space-y-2 text-sm text-ink-2">
+      <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
+        {type !== "cookie" && (
+          <li className="flex items-center gap-2">
+            <svg width="34" height="16" viewBox="0 0 34 16" aria-hidden>
+              <path d="M1 1H11V5H23V1H33V15H23V11H11V15H1Z" fill="#12352d" stroke="#1f8964" strokeWidth="1.5" />
+              <path d="M4 8H30M8.5 4V12M25.5 4V12" stroke="#f4f6f5" strokeWidth="2" />
+            </svg>
+            Connector bolts
+          </li>
+        )}
+        {type !== "standard" && (
+          <li className="flex items-center gap-2">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+              <circle cx="8" cy="8" r="6.75" fill="#e6c08a" stroke="#1f8964" strokeWidth="1.5" />
+            </svg>
+            Cookie dowels
+          </li>
+        )}
+      </ul>
+      <p>Shown on top so you can see them. The cuts are on the underside. This is just a visual representation of the worktop.</p>
+    </div>
   );
 }
 

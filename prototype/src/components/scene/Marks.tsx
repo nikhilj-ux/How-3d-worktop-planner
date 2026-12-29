@@ -3,13 +3,15 @@ import { Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import type { ReactNode } from "react";
 import { mm } from "@/lib/catalogue";
-import { TOP_NAME, type Design, type Spot } from "@/lib/design";
+import { TOP_NAME, type Design } from "@/lib/design";
+import { seamOf } from "@/lib/joints";
 import { at, type Layout, type Top } from "@/lib/layout";
 import { planTop } from "@/lib/pricing";
 import { boxOf, jointAt, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 import { barsAt } from "./Fittings";
 import { M, UNIT_TOP } from "./geometry";
+import { JointMarks } from "./Joints";
 import { Label } from "./Labels";
 
 const GREEN = "#093b32";
@@ -92,11 +94,6 @@ export function SizeMarks({ design, layout, found }: { design: Design; layout: L
     });
 }
 
-const SPOT_PLACE = (t: Top, s: Spot) => {
-  const [row, col] = s.split("-");
-  return { u: col === "left" ? 0 : col === "right" ? t.length : t.length / 2, v: row === "top" ? t.depth : row === "bottom" ? 0 : t.depth / 2 };
-};
-
 export function FeaturePins({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
   const y = UNIT_TOP + design.thickness * M;
   const small = useThree((s) => s.size.width < 700);
@@ -116,8 +113,8 @@ export function FeaturePins({ design, layout, found }: { design: Design; layout:
     f.irregular?.items.forEach((c, i) => pin(`c${c.id}`, kind("irregular", c.id), c.shape === "circle" ? c.left : c.left + c.w / 2, t.depth - (c.shape === "circle" ? c.back : c.back + c.d / 2), 0.1, `Cut-out ${i + 1}`, { key: `${t.id}-cuts`, name: "Cut-out", n: i + 1 }));
     if (f.joints?.type)
       for (const s of f.joints.spots) {
-        const at = SPOT_PLACE(t, s);
-        pin(`j${s}`, "pin", at.u, at.v, 0.14, "Joint", { key: "joints", name: "Joint" });
+        const { a, b } = seamOf(layout.tops, t, s);
+        pin(`j${s}`, "pin", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.14, "Joint", { key: "joints", name: "Joint" });
       }
   }
   return <>{out}</>;
@@ -210,10 +207,6 @@ export function PlacingMarks({ design, layout, found }: { design: Design; layout
       const ends = { face: [[0, -o], [t.length, -o]], back: [[0, t.depth + o], [t.length, t.depth + o]], left: [[-o, 0], [-o, t.depth]], right: [[t.length + o, 0], [t.length + o, t.depth]] }[s];
       return <Line key={s} points={ends.map(([u, v]) => point(t, u, v, y))} color="#1f8964" lineWidth={3} depthTest={false} renderOrder={9} transparent />;
     });
-  if (panel === "joints" && f.joints)
-    return f.joints.spots.map((s) => {
-      const at = SPOT_PLACE(t, s);
-      return <Label key={s} kind="pin" at={point(t, at.u, at.v, y + 0.1)} text="Joint" />;
-    });
+  if (panel === "joints") return <JointMarks design={design} layout={layout} />;
   return null;
 }

@@ -71,7 +71,7 @@ const VIEW_OF: Record<Exclude<Panel, null>, View> = {
   hob: "close",
   sink: "close",
   holes: "close",
-  joints: "3d",
+  joints: "close",
   irregular: "plan",
   angled: "plan",
   upstands: "3d",

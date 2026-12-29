@@ -4,6 +4,7 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { PerspectiveCamera, Vector3 } from "three";
 import type { Design, Shape } from "@/lib/design";
+import { seamOf } from "@/lib/joints";
 import { at, type Layout } from "@/lib/layout";
 import { boxOf } from "@/lib/rules";
 import { useStore } from "@/store";
@@ -54,8 +55,8 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
   });
   const top = useStore((s) => s.top);
   const f = design.features[top];
-  // Frame the sink or hob again when a different one is picked, and each new hole.
-  const placing = panel && [top, panel === "sink" && f.sink ? [f.sink.fit, f.sink.model, f.sink.own] : panel === "holes" ? f.holes?.items.length : 0];
+  // Frame the sink or hob again when a different one is picked, and each new hole or joint.
+  const placing = panel && [top, panel === "sink" && f.sink ? [f.sink.fit, f.sink.model, f.sink.own] : panel === "holes" ? f.holes?.items.length : panel === "joints" ? f.joints?.spots : 0];
   // Move the camera when the kitchen changes size, not while something is dragged.
   const shapeKey = JSON.stringify([design.shape, design.island, design.sizes, placing]);
 
@@ -96,7 +97,14 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
         const p = at(t, u, v);
         P(p.x, yy, p.z);
       };
-      if (cut || hole || whole) {
+      if (panel === "joints") {
+        // Both sides of each joint, seen from high up in front.
+        const seams = d.features[t.id].joints?.spots.map((s) => seamOf(l.tops, t, s)) ?? [];
+        for (const { a, b, into } of seams) for (const [u, v] of [a, b]) for (const n of [-240, 240]) add(u + into[0] * n, v + into[1] * n, y);
+        if (!seams.length) for (const u of [0, t.length]) for (const v of [0, t.depth]) add(u, v, y);
+        from = back.clone().multiplyScalar(-1.2).add(new Vector3(0, 2.6, 0));
+        if (small) Object.assign(pads, { t: 62, b: 26, l: 8, r: 8 });
+      } else if (cut || hole || whole) {
         const mid = cut ? cut.left + cut.w / 2 : hole ? hole.left : t.length / 2;
         const half = small && !whole ? Math.max(480, (cut?.w ?? 0) / 2 + 260) : Infinity;
         const a = Math.max(-40, mid - half);

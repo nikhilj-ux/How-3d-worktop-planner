@@ -25,12 +25,13 @@ import {
   type TopId,
 } from "@/lib/design";
 import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, MODEL_RADIUS, modelOf, OIL_NAME, RADII, SERIES, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL, TOOLS } from "@/lib/features";
+import { meets } from "@/lib/joints";
 import { allowance, topIds, type Top } from "@/lib/layout";
 import { planTop, quote, upstandLengths, wholeBoards, type Offcut } from "@/lib/pricing";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 import { Guide, GuideLink } from "./Guides";
-import { EdgePicker, Off, Priced, SidePicker, SpotPicker } from "./Pickers";
+import { EdgePicker, JointKey, JointMark, Off, Priced, SidePicker, SpotPicker } from "./Pickers";
 
 const flip = <T,>(all: T[], x: T) => (all.includes(x) ? all.filter((y) => y !== x) : [...all, x]);
 const nextId = (all: { id: number }[]) => Math.max(0, ...all.map((x) => x.id)) + 1;
@@ -50,16 +51,6 @@ function newHole(d: Design, t: Top, items: Hole[]): Hole {
 }
 const newCut = (t: Top, items: Irregular[]): Irregular => ({ id: nextId(items), shape: "rectangle", left: Math.round(t.length / 2) - 50 + items.length * 150, back: 0, w: 100, d: 100, r: 50, later: false });
 const newAngle = (items: Angle[]): Angle => ({ id: nextId(items), edge: null, corner: null, depth: 0, later: false });
-
-/** Where this worktop meets another one. */
-function meets(t: Top): { spot: Spot; other: TopId | null }[] {
-  if (t.rightEnd === "stops") return [{ spot: "middle-right", other: "A" }];
-  if (t.leftEnd === "stops") return [{ spot: "middle-left", other: "A" }];
-  const out: { spot: Spot; other: TopId | null }[] = [];
-  if (t.metLeft) out.push({ spot: "bottom-left", other: "B" });
-  if (t.metRight) out.push({ spot: "bottom-right", other: t.metLeft ? "C" : "B" });
-  return out;
-}
 
 function begin(d: Design, t: Top, id: FeatureId): Design {
   const set = <K extends FeatureId>(k: K, v: Features[K]) => withFeature(d, t.id, k, v);
@@ -772,7 +763,7 @@ function JointsPanel() {
   const { d, t, f, patch, set } = useFeature("joints");
   const id = useId();
   if (!f) return null;
-  const others = meets(t).filter((m) => f.spots.includes(m.spot) && m.other && topOf(d, m.other));
+  const others = meets(t).filter((m) => f.spots.includes(m.spot) && topOf(d, m.other));
   return (
     <Panel
       id="joints"
@@ -800,10 +791,11 @@ function JointsPanel() {
       </div>
       {f.type && (
         <Group title="Select sides for cut outs">
-          <SpotPicker label="Select sides for cut outs" spots={SPOTS.map((s) => ({ id: s, name: SPOT_NAME[s], ...SPOT_AT(s) }))} value={f.spots} onToggle={(s) => patch({ spots: flip(f.spots, s) })} />
+          <SpotPicker label="Select sides for cut outs" spots={SPOTS.map((s) => ({ id: s, name: SPOT_NAME[s], ...SPOT_AT(s) }))} value={f.spots} onToggle={(s) => patch({ spots: flip(f.spots, s) })} mark={<JointMark type={f.type} />} />
+          <JointKey type={f.type} />
           {!f.spots.length && <p className="text-ink-2">Select at least one side above.</p>}
           {others.map(({ other }) => {
-            const o = topOf(d, other!)!;
+            const o = topOf(d, other)!;
             const back = meets(o).find((m) => m.other === t.id)!.spot;
             const has = d.features[o.id].joints;
             const done = has?.type === f.type && has.spots.includes(back);

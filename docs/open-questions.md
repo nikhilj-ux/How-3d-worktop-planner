@@ -24,6 +24,8 @@ Found while adding the other worktops, and not yet GitHub issues:
 - **Cores the shop does not state:** Pure Matt Black, Cloudy Cement, Distressed Oak, Terra Concrete and Terrazzo.
   Their photos show black, so the 3D uses black.
 - **The gap at the wall** is 5mm for every material. Only solid wood is confirmed.
+- **Bolts and dowels in a butt joint.** We draw three bolts and three dowels for each joint, 150mm bolts and round 56mm
+  dowels. The workshop should confirm the numbers, sizes and spacing, above all for worktops deeper than 650mm.
 - **Undermount sinks in laminate.** The builder lets a customer place one as a guide. Should it?
 
 ## Still to build
