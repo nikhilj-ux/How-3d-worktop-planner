@@ -13,7 +13,7 @@ function SinkModel({ sink, top, thickness }: { sink: Sink; top: Top; thickness: 
   const belfast = fit === "belfast";
   const over = fit === "over";
   const geo = useMemo(() => {
-    const r = Math.min(radius, w / 2 - 2, d / 2 - 2) * M;
+    const r = Math.max(1, Math.min(radius, w / 2 - 2, d / 2 - 2)) * M;
     // A Belfast sink is a thick bowl that carries on under the worktop. The others show a 2 mm lip.
     const wall = belfast ? 0.028 : 0.004;
     const lip = belfast ? 0 : over ? -0.004 : 0.004;

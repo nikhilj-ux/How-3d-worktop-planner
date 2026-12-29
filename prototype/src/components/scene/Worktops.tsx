@@ -1,8 +1,7 @@
 "use client";
-import { useTexture } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
-import { MeshStandardMaterial, MirroredRepeatWrapping, SRGBColorSpace, type Material } from "three";
+import { useEffect, useMemo, useState } from "react";
+import { MeshStandardMaterial, MirroredRepeatWrapping, SRGBColorSpace, TextureLoader, type Material } from "three";
 import type { Design } from "@/lib/design";
 import type { Layout, Top } from "@/lib/layout";
 import { planTop } from "@/lib/pricing";
@@ -12,18 +11,39 @@ import { M, slab, topMatrix, UNIT_TOP, type SlabSpec } from "./geometry";
 const BEVEL = { square: 0.0012, pencil: 0.003, round: 0.006 };
 const OFFSET: Record<string, [number, number]> = { A: [0, 0.38], B: [0.45, 0.1], C: [0.7, 0.25], I: [0.22, 0.03] };
 
+/** Oak, or null until the first picture arrives. The small one shows first, then the sharp one. */
 export function useOak() {
   const small = useThree((s) => s.size.width < 700);
   const max = useThree((s) => s.gl.capabilities.maxTextureSize);
-  const map = useTexture(small || max < 8192 ? "/textures/oak-4k.jpg" : "/textures/oak-8k.jpg");
-  return useMemo(() => {
-    const t = map.clone();
-    t.wrapS = t.wrapT = MirroredRepeatWrapping;
-    t.colorSpace = SRGBColorSpace;
-    t.anisotropy = 8;
-    t.needsUpdate = true;
-    return new MeshStandardMaterial({ map: t, roughness: 0.52, metalness: 0 });
-  }, [map]);
+  const invalidate = useThree((s) => s.invalidate);
+  const [material, setMaterial] = useState<MeshStandardMaterial | null>(null);
+  const sharp = !small && max >= 8192;
+  useEffect(() => {
+    let live = true;
+    const made: { dispose: () => void }[] = [];
+    const loader = new TextureLoader();
+    const show = async (url: string) => {
+      const t = await loader.loadAsync(url);
+      if (!live) return t.dispose();
+      t.wrapS = t.wrapT = MirroredRepeatWrapping;
+      t.colorSpace = SRGBColorSpace;
+      t.anisotropy = 8;
+      const m = new MeshStandardMaterial({ map: t, roughness: 0.52, metalness: 0 });
+      made.push(t, m);
+      setMaterial(m);
+      invalidate();
+    };
+    const run = async () => {
+      await show("/textures/oak-4k.jpg");
+      if (sharp && live) await show("/textures/oak-8k.jpg");
+    };
+    run().catch(() => console.warn("The oak picture did not load, so worktops show in plain colour."));
+    return () => {
+      live = false;
+      made.forEach((x) => x.dispose());
+    };
+  }, [sharp, invalidate]);
+  return material;
 }
 
 export const useClay = () => useMemo(() => new MeshStandardMaterial({ color: "#a9d3c5", roughness: 0.62 }), []);
@@ -41,7 +61,7 @@ function specs(d: Design, t: Top): SlabSpec[] {
 
   if (d.sink?.top === t.id) {
     const s = d.sink;
-    const r = Math.min(s.radius, s.w / 2 - 1, s.d / 2 - 1) * M;
+    const r = Math.max(1, Math.min(s.radius, s.w / 2 - 1, s.d / 2 - 1)) * M;
     if (s.fit === "belfast") {
       if (s.left > 2 && s.left + s.w < t.length - 2 && s.front + s.d < t.depth - 2)
         notch = { x: s.left * M, w: s.w * M, d: (s.front + s.d) * M, r };

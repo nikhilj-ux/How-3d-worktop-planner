@@ -1,0 +1,17 @@
+# 3D worktop builder
+
+Read these before changing anything:
+
+- @README.md: what this is, how to run it, where things are
+- @docs/decisions.md: what is agreed. Do not reopen these without asking
+- @docs/cutting-rules-and-prices.md: sizes, spacing and prices, and which ones are assumed
+- @docs/open-questions.md: what is not settled, with links to the GitHub issues
+
+## Keep these true
+
+- Change a rule or price in the code and in `docs/cutting-rules-and-prices.md` together.
+- Track new problems and questions as GitHub issues, and add them to `docs/open-questions.md`.
+- Never put the cut-list calculator's API key in this repo, in website code or in Figma.
+- Write for UK customers: worktop, hob, tap, millimetres, inc. VAT.
+- Check every screen at desktop and phone width.
+- Before pushing, run the tests, lint and build in `prototype/`.

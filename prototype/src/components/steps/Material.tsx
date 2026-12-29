@@ -16,7 +16,7 @@ const WOODS = [
 export function MaterialStep() {
   const d = useStore((s) => s.design);
   const set = useStore((s) => s.set);
-  const wrong = issues(d).filter((i) => i.step === "measure");
+  const wrong = issues(d).filter((i) => i.noBoard);
   return (
     <>
       <Heading title="Choose your material" text="Your kitchen updates as you pick. Zoom in to check the grain." />

@@ -10,6 +10,7 @@ import { Rig } from "./Camera";
 import { IslandHandle, PlacingHandle } from "./Drag";
 import { Fittings } from "./Fittings";
 import { M } from "./geometry";
+import { LabelLayer, LabelTracker } from "./Labels";
 import { FeaturePins, NamePins, PlacingMarks, SizeMarks } from "./Marks";
 import { AllUnits, Room } from "./Room";
 import { Upstands, useClay, useOak, Worktops } from "./Worktops";
@@ -54,10 +55,11 @@ function Kitchen() {
   const found = useMemo(() => issues(design), [design]);
   const oak = useOak();
   const clay = useClay();
-  const material = step === "layout" ? clay : oak;
+  const material = step === "layout" ? clay : (oak ?? clay);
   const placing = step === "features" && (panel === "sink" || panel === "hob" || !!panel?.startsWith("hole-"));
   return (
     <>
+      <LabelTracker />
       <Rig design={design} layout={layout} />
       <Lights layout={layout} plan={view === "plan"} />
       <Room layout={layout} plan={view === "plan"} />
@@ -81,19 +83,22 @@ function Kitchen() {
 
 export default function Scene({ onLost }: { onLost: () => void }) {
   return (
-    <Canvas
-      shadows={{ type: PCFShadowMap }}
-      frameloop="demand"
-      dpr={[1, 2]}
-      camera={{ fov: 26, near: 0.1, far: 60, position: [6, 5, 7] }}
-      gl={{ antialias: true, toneMapping: NeutralToneMapping, toneMappingExposure: 1 }}
-      onCreated={({ gl }) => gl.domElement.addEventListener("webglcontextlost", onLost)}
-      aria-hidden
-    >
-      <color attach="background" args={["#eef1ef"]} />
-      <Suspense fallback={null}>
-        <Kitchen />
-      </Suspense>
-    </Canvas>
+    <>
+      <Canvas
+        shadows={{ type: PCFShadowMap }}
+        frameloop="demand"
+        dpr={[1, 2]}
+        camera={{ fov: 26, near: 0.1, far: 60, position: [6, 5, 7] }}
+        gl={{ antialias: true, toneMapping: NeutralToneMapping, toneMappingExposure: 1 }}
+        onCreated={({ gl }) => gl.domElement.addEventListener("webglcontextlost", onLost)}
+        aria-hidden
+      >
+        <color attach="background" args={["#eef1ef"]} />
+        <Suspense fallback={null}>
+          <Kitchen />
+        </Suspense>
+      </Canvas>
+      <LabelLayer />
+    </>
   );
 }

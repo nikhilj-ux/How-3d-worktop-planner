@@ -113,7 +113,9 @@ export function Field({ label, value, onChange, bad, max = 9999 }: { label: stri
     const n = Number(t.replace(/[,\s]|mm/g, ""));
     return t.trim() !== "" && Number.isInteger(n) && n >= 0 && n <= max ? n : null;
   };
-  const wrong = bad || (text !== null && text.trim() !== "" && parse(text) === null);
+  // Dragging, undo or a fix can change the value while the box still holds typed text.
+  const typed = text !== null && (parse(text) === null || parse(text) === value) ? text : null;
+  const wrong = bad || (typed !== null && typed.trim() !== "" && parse(typed) === null);
   return (
     <div className="min-w-0 flex-1">
       <label htmlFor={id} className={`mb-1.5 block text-sm font-semibold ${wrong ? "text-bad" : ""}`}>
@@ -126,7 +128,7 @@ export function Field({ label, value, onChange, bad, max = 9999 }: { label: stri
           autoComplete="off"
           aria-invalid={wrong || undefined}
           className="w-full min-w-0 bg-transparent text-base outline-none"
-          value={text ?? show(value)}
+          value={typed ?? show(value)}
           onFocus={(e) => {
             hold();
             setText(String(value));

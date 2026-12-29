@@ -187,8 +187,8 @@ function CutoutPanel({ what }: { what: "sink" | "hob" }) {
       {sink?.own ? (
         <Group title="Your cut-out size" side="From the maker's template">
           <Fields>
-            <Field label="Width" value={c.w} bad={bad("w")} onChange={(w) => patch({ w: Math.max(100, Math.min(2000, w)) })} />
-            <Field label="Depth" value={c.d} bad={bad("d")} onChange={(v) => patch({ d: Math.max(100, Math.min(1200, v)) })} />
+            <Field label="Width" value={c.w} bad={bad("w")} onChange={(w) => patch({ w })} />
+            <Field label="Depth" value={c.d} bad={bad("d")} onChange={(v) => patch({ d: v })} />
           </Fields>
           <Fields>
             <Field label="Corner radius" value={sink.radius} max={50} onChange={(radius) => patch({ radius: Math.max(1, radius) })} />
@@ -348,7 +348,7 @@ function SimplePanels({ panel }: { panel: "joint" | "upstands" | "edge" | "oil" 
           })}
       </div>
       <Fields>
-        <Field label="Radius" value={round.radius} max={300} onChange={(r) => set((x) => ({ ...x, rounded: { ...x.rounded, radius: Math.max(10, r) } }))} />
+        <Field label="Radius" value={round.radius} max={300} onChange={(r) => set((x) => ({ ...x, rounded: { ...x.rounded, radius: Math.max(1, r) } }))} />
         <div className="flex-1" />
       </Fields>
     </>

@@ -26,15 +26,11 @@ npm run lint --prefix prototype
 npm run build --prefix prototype
 ```
 
-### If it is very slow on a Mac
+### On a Mac
 
-Desktop and Documents may be synced by iCloud. When the disk is nearly full, iCloud offloads files
-from `node_modules`, and every read then waits for a download. Either keep the project outside those
-folders, or mark the folder so iCloud ignores it **before** installing:
-
-```bash
-mkdir -p prototype/node_modules && xattr -w 'com.apple.fileprovider.ignore#P' 1 prototype/node_modules
-```
+Keep the project outside Desktop and Documents, for example in `~/Developer`. iCloud may sync those two
+folders. When the disk is nearly full it offloads files, which makes everything slow. In December 2026
+it also left project files empty and broke the git history in a copy kept on the Desktop.
 
 ## What is where
 

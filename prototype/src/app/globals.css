@@ -32,9 +32,12 @@ body {
 button:not(:disabled) {
   cursor: pointer;
 }
-:focus-visible {
-  outline: 2px solid var(--color-leaf);
-  outline-offset: 2px;
+/* In the base layer, so a box that draws its own ring can switch this one off. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-leaf);
+    outline-offset: 2px;
+  }
 }
 input::-webkit-outer-spin-button,
 input::-webkit-inner-spin-button {

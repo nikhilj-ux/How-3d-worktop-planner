@@ -15,6 +15,8 @@ The code is in `prototype/src/lib/rules.ts`, `pricing.ts` and `catalogue.ts`. Ch
 Example: a 3,005 mm wall gives 3,000 mm. A 2,405 mm wall that meets a 620 mm deep worktop gives 1,780 mm.
 
 - Shortest worktop: 300 mm. Longest wall: 6,000 mm.
+- Worktop A must carry on at least 300 mm past a corner (**assumed**).
+- A U-shape needs at least 600 mm between its two sides, to stand in (**assumed**).
 - The saw takes 4 mm, so cutting 1,780 mm from a 2,000 mm board leaves a 216 mm offcut.
 - Longer than the longest board: two pieces with one joint, using the cheapest pair of boards.
 
@@ -30,6 +32,7 @@ Example: a 3,005 mm wall gives 3,000 mm. A 2,405 mm wall that meets a 620 mm dee
 | Around a tap or cable hole | 40 mm (**assumed**) |
 | Between a hole and a cut-out | 20 mm (**assumed**) |
 | Behind a sink that has a tap hole | 75 mm (**assumed**) |
+| Smallest cut-out | 200 × 200 mm (**assumed**) |
 
 Usual distance from the front: undermount sink 85 mm, overmount sink 60 mm, hob 60 mm. A Belfast sink
 sits at an open front edge.

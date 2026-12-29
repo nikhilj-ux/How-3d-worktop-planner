@@ -117,6 +117,10 @@ describe("cutting rules", () => {
     expect(issues(withSink(d, { left: 2450 }))).toEqual([]);
     expect(issues(withSink(d, { left: 2451 }))[0].title).toBe("The sink is too close to the end");
   });
+  it("has a smallest cut-out", () => {
+    expect(issues(withSink(d, { own: true, w: 199 }))[0]).toMatchObject({ field: "w", title: "That cut-out is too small" });
+    expect(issues(withSink(d, { own: true, w: 200, d: 200 }))).toEqual([]);
+  });
   it("keeps the sink and hob apart", () => {
     const both = withHob(withSink(d, { left: 1000 }), { top: "A", left: 1500 });
     const found = issues(both);
@@ -140,6 +144,25 @@ describe("cutting rules", () => {
   it("has no 20 mm board for a 930 mm island", () => {
     const [i] = issues({ ...d, thickness: 20 });
     expect(i).toMatchObject({ top: "I", field: "depth" });
+    expect(issues(i.fix!.design)).toEqual([]);
+  });
+  it("needs room to stand inside a U", () => {
+    const u: Design = { ...newDesign(), shape: "u", sizes: { ...defaultSizes("u"), A: { length: 1510, depth: 620 } } };
+    const [i] = issues(u);
+    expect(i).toMatchObject({ top: "A", field: "length", title: "There is no room to stand in this U" });
+    const wider = i.fix!.design;
+    expect(wider.sizes.A.length).toBe(1840);
+    // The island still does not fit, and taking it off settles it.
+    const [island] = issues(wider);
+    expect(island).toMatchObject({ top: "I", title: "The island runs into another worktop" });
+    expect(issues(island.fix!.design)).toEqual([]);
+  });
+  it("needs worktop A to carry on past the corner", () => {
+    expect(issues(size(d, "A", 919))[0].title).toBe("Worktop A is too short for a corner");
+  });
+  it("moves an island that a longer worktop runs into", () => {
+    const [i] = issues({ ...d, islandAt: { x: 300, z: 1700 } });
+    expect(i.fix!.design.islandAt).toBeNull();
     expect(issues(i.fix!.design)).toEqual([]);
   });
   it("checks silly sizes", () => {

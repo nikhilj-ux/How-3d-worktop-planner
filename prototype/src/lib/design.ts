@@ -112,8 +112,8 @@ function readCutout(v: unknown, or: { w: number; d: number; front: number }): Cu
   const o = obj(v);
   return {
     top: one(o.top, TOPS, "A"),
-    w: num(o.w, 100, 2000, or.w),
-    d: num(o.d, 100, 1200, or.d),
+    w: num(o.w, 1, 9999, or.w),
+    d: num(o.d, 1, 9999, or.d),
     left: num(o.left, 0, 9000, 0),
     front: num(o.front, 0, 1200, or.front),
   };
@@ -168,7 +168,7 @@ export function readDesign(raw: unknown): Design | null {
     upstands: o.upstands === true,
     edge: one(o.edge, ["square", "pencil", "round"] as const, "square"),
     oil: o.oil === true,
-    rounded: { tops: tops(rounded.tops), radius: num(rounded.radius, 10, 300, 80) },
+    rounded: { tops: tops(rounded.tops), radius: num(rounded.radius, 1, 300, 80) },
     offcutPieces: o.offcutPieces === true,
   };
 }

@@ -172,8 +172,8 @@ function useFooter(openBasket: () => void) {
 
   if (s.step === "layout") return { note: "Your layout", big: `${n} ${n === 1 ? "worktop" : "worktops"}`, label: "Choose material", act: () => s.go("material") };
   if (s.step === "material")
-    return sizes.length
-      ? { note: "Change the thickness to carry on", big: total, label: "Add measurements", off: true }
+    return sizes.some((i) => i.noBoard)
+      ? { note: "Change the thickness or size to carry on", big: "", label: "Add measurements", off: true }
       : { note: "Estimate for this layout, inc. VAT", big: total, label: "Add measurements", act: () => s.go("measure") };
   if (s.step === "measure") {
     if (sizes.length) return { note: "Fix the size to carry on", big: "", label: "Add features", off: true };

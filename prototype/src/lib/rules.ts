@@ -1,7 +1,7 @@
 // What can and cannot be cut. The numbers are the cut-list calculator's.
 import { mm } from "./catalogue";
 import { SINK_FIT, HOB, TOP_NAME, type Cutout, type Design, type Hole, type TopId } from "./design";
-import { allowance, layout, topIds, type Top } from "./layout";
+import { allowance, corners, islandClearance, layout, topIds, type Top } from "./layout";
 import { longestBoard, planTop, type TopPlan } from "./pricing";
 
 export const FRONT_MIN = 40;
@@ -12,6 +12,12 @@ export const HOLE_EDGE = 40;
 const HOLE_TO_CUTOUT = 20;
 const MAX_WALL = 6000;
 const TAP_SPACE = 75;
+/** Room to stand between the two sides of a U. */
+export const WALKWAY = 600;
+/** A worktop must carry on this far past the one it meets. */
+const PAST_CORNER = 300;
+/** The smallest cut-out the workshop makes. */
+const CUTOUT_MIN = 200;
 
 export type Target = "sink" | "hob" | `hole-${number}`;
 export type Field = "length" | "depth" | "left" | "front" | "back" | "w" | "d";
@@ -23,6 +29,8 @@ export interface Issue {
   field?: Field;
   title: string;
   detail: string;
+  /** No board in stock is big enough, so a different thickness may help. */
+  noBoard?: boolean;
   fix?: { label: string; design: Design };
 }
 
@@ -99,6 +107,10 @@ function cutoutIssues(d: Design, target: "sink" | "hob"): Issue[] {
   const base = { step: "features" as const, top: c.top, target };
   if (!top)
     return [{ ...base, title: `Your ${name} is on a worktop you removed`, detail: "Choose another worktop for it." }];
+  if (c.w < CUTOUT_MIN || c.d < CUTOUT_MIN)
+    return [
+      { ...base, field: c.w < CUTOUT_MIN ? "w" : "d", title: "That cut-out is too small", detail: `The smallest we make is ${CUTOUT_MIN} × ${CUTOUT_MIN} mm.` },
+    ];
   const move = (patch: Partial<Cutout>): Design => ({ ...d, [target]: { ...c, ...patch } });
   const out: Issue[] = [];
   const belfast = target === "sink" && d.sink!.fit === "belfast";
@@ -226,6 +238,7 @@ function sizeIssues(d: Design): Issue[] {
       out.push({
         ...base,
         field: "depth",
+        noBoard: true,
         title: `No ${d.thickness} mm board is this deep`,
         detail: `The deepest ${d.thickness} mm board in stock is ${mm(plan.deepest)} mm. ${d.thickness === 40 ? "" : "Go thicker, or make it narrower."}`.trim(),
         fix: { label: `Make it ${mm(plan.deepest)} mm`, design: set({ depth: plan.deepest }) },
@@ -234,12 +247,48 @@ function sizeIssues(d: Design): Issue[] {
       out.push({
         ...base,
         field: "length",
+        noBoard: true,
         title: "This is too long, even in two pieces",
         detail: `The longest board in stock at this depth is ${mm(plan.longest)} mm.`,
         fix: { label: `Shorten it to ${mm(plan.longest)} mm`, design: set({ length: plan.longest + off }) },
       });
   }
   return out;
+}
+
+/** Worktops that run into each other. */
+function clashes(d: Design): Issue[] {
+  const { A, B, C } = d.sizes;
+  if (corners(d.shape)) {
+    const need = d.shape === "u" ? B.depth + C.depth + WALKWAY : B.depth + PAST_CORNER;
+    if (A.length < need)
+      return [
+        {
+          step: "measure",
+          top: "A",
+          field: "length",
+          title: d.shape === "u" ? "There is no room to stand in this U" : "Worktop A is too short for a corner",
+          detail:
+            d.shape === "u"
+              ? `Leave at least ${WALKWAY} mm between Worktops B and C, so this wall must be ${mm(need)} mm or more.`
+              : `It has to carry on past Worktop B, so this wall must be ${mm(need)} mm or more.`,
+          fix: { label: `Make it ${mm(need)} mm`, design: { ...d, sizes: { ...d.sizes, A: { ...A, length: need } } } },
+        },
+      ];
+  }
+  const gap = islandClearance(layout(d));
+  if (gap === null || gap > 0) return [];
+  const home = { ...d, islandAt: null };
+  const moves = (islandClearance(layout(home)) ?? 0) >= WALKWAY;
+  return [
+    {
+      step: "measure",
+      top: "I",
+      title: "The island runs into another worktop",
+      detail: moves ? "Drag it clear, or move it back to the middle." : "This kitchen is too small for an island this size.",
+      fix: moves ? { label: "Move it to the middle", design: home } : { label: "Take the island off", design: { ...d, island: false } },
+    },
+  ];
 }
 
 /** Worktops longer than one board that still need the customer's yes to a joint. */
@@ -253,5 +302,6 @@ export function needsJoin(d: Design): { top: TopId; plan: Extract<TopPlan, { ok:
 }
 export function issues(d: Design): Issue[] {
   const holes = d.holes.map((h) => holeIssue(d, h)).filter((x): x is Issue => !!x);
-  return [...sizeIssues(d), ...cutoutIssues(d, "sink"), ...cutoutIssues(d, "hob"), ...holes];
+  const sizes = sizeIssues(d);
+  return [...sizes, ...(sizes.length ? [] : clashes(d)), ...cutoutIssues(d, "sink"), ...cutoutIssues(d, "hob"), ...holes];
 }

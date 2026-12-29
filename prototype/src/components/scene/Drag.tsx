@@ -1,13 +1,13 @@
 "use client";
-import { Html } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
 import type { Design } from "@/lib/design";
 import { islandClearance, islandHome, layout as makeLayout, toLocal, type Layout } from "@/lib/layout";
-import type { Issue } from "@/lib/rules";
+import { WALKWAY, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
+import { Label } from "./Labels";
 import { point } from "./Marks";
 
 /** Drag anything along the worktop surface. Calls back with room millimetres. */
@@ -60,18 +60,6 @@ function useSurfaceDrag(height: number, start: () => void, move: (x: number, z: 
 const cursor = (c: string) => () => {
   document.body.style.cursor = c;
 };
-
-function Grip({ at, bad }: { at: [number, number, number]; bad?: boolean }) {
-  return (
-    <Html position={at} center zIndexRange={[6, 6]} style={{ pointerEvents: "none" }}>
-      <div data-grip className="grid size-9 place-items-center rounded-full bg-white shadow-float md:size-11">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={bad ? "#c23737" : "#093b32"} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
-        </svg>
-      </div>
-    </Html>
-  );
-}
 
 /** The sink, hob or hole being placed. */
 export function PlacingHandle({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
@@ -137,7 +125,7 @@ export function PlacingHandle({ design, layout, found }: { design: Design; layou
         <boxGeometry args={[(sideways ? w : d) * M, 0.04, (sideways ? d : w) * M]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      <Grip at={p} bad={found.some((i) => i.target === panel)} />
+      <Label at={p} kind={found.some((i) => i.target === panel) ? "grip-bad" : "grip"} text="" />
     </>
   );
 }
@@ -164,7 +152,10 @@ export function IslandHandle({ design, layout }: { design: Design; layout: Layou
           x: Math.round(Math.max(left, Math.min(right - d.sizes.I.length, was.current.x + x - x0)) / 10) * 10,
           z: Math.round(Math.max(0, Math.min(5000, was.current.z + z - z0)) / 10) * 10,
         };
-        const clear = (at: { x: number; z: number }) => (islandClearance(makeLayout({ ...d, islandAt: at })) ?? 0) >= 600;
+        const space = (at: { x: number; z: number }) => islandClearance(makeLayout({ ...d, islandAt: at })) ?? 0;
+        // In a tight kitchen it can start closer than that, so never make it worse.
+        const least = Math.min(WALKWAY, space(now));
+        const clear = (at: { x: number; z: number }) => space(at) >= least;
         const next = [want, { x: want.x, z: now.z }, { x: now.x, z: want.z }].find(clear);
         return !next || (next.x === now.x && next.z === now.z) ? d : { ...d, islandAt: next };
       }),

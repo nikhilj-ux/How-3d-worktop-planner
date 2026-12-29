@@ -78,6 +78,7 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
         }
       up.set(0, 0, -1);
       if (small) pads.b = 24;
+      else pads.t = 112;
     } else if (view === "close") {
       const cut = panel === "sink" || panel === "hob" ? d[panel] : null;
       const hole = d.holes.find((h) => `hole-${h.id}` === panel);

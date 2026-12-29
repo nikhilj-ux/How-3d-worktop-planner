@@ -1,5 +1,5 @@
 "use client";
-import { Html, Line } from "@react-three/drei";
+import { Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import type { ReactNode } from "react";
 import { mm } from "@/lib/catalogue";
@@ -9,6 +9,7 @@ import { planTop } from "@/lib/pricing";
 import { jointAt, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
+import { Label } from "./Labels";
 
 const GREEN = "#093b32";
 const RED = "#c23737";
@@ -18,18 +19,6 @@ export const point = (t: Top, u: number, v: number, y: number): P3 => {
   const p = at(t, u, v);
   return [p.x * M, y, p.z * M];
 };
-
-function Tag({ at: pos, children, kind }: { at: P3; children: ReactNode; kind: "pin" | "dim" | "bad" }) {
-  const look =
-    kind === "pin"
-      ? "rounded-full bg-white px-3.5 py-1.5 text-brand shadow-float"
-      : `rounded-md px-3 py-1.5 text-white ${kind === "bad" ? "bg-bad" : "bg-brand"}`;
-  return (
-    <Html position={pos} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
-      <div className={`whitespace-nowrap text-xs font-semibold select-none md:text-[13px] ${look}`}>{children}</div>
-    </Html>
-  );
-}
 
 /** A dimension line with a tick at each end. */
 function Dim({ a, b, label, bad, t = 0.5 }: { a: P3; b: P3; label?: string; bad?: boolean; t?: number }) {
@@ -48,9 +37,7 @@ function Dim({ a, b, label, bad, t = 0.5 }: { a: P3; b: P3; label?: string; bad?
         <Line key={i} points={pts} color={color} lineWidth={2} depthTest={false} renderOrder={10} transparent />
       ))}
       {label && (
-        <Tag kind={bad ? "bad" : "dim"} at={[a[0] + dx * t, a[1], a[2] + dz * t]}>
-          {label}
-        </Tag>
+        <Label kind={bad ? "bad" : "dim"} at={[a[0] + dx * t, a[1], a[2] + dz * t]} text={label} />
       )}
     </>
   );
@@ -62,12 +49,11 @@ export function NamePins({ design, layout }: { design: Design; layout: Layout })
   return layout.tops.map((t) => {
     // Keep the name off the sink or hob when there is one in the middle.
     const busy = [design.sink, design.hob].find((c) => c?.top === t.id);
-    const mid = (t.metLeft + t.length - t.metRight) / 2;
+    const j = jointAt(planTop(t.length, t.depth, design.thickness));
+    const mid = j !== null ? (t.metLeft + j) / 2 : (t.metLeft + t.length - t.metRight) / 2;
     const u = busy ? (busy.left + busy.w / 2 > t.length / 2 ? busy.left / 2 : (busy.left + busy.w + t.length) / 2) : mid;
     return (
-      <Tag key={t.id} kind="pin" at={point(t, u, t.depth / 2, y)}>
-        {small && t.id !== "I" ? t.id : TOP_NAME[t.id]}
-      </Tag>
+      <Label key={t.id} kind="pin" at={point(t, u, t.depth / 2, y)} text={small && t.id !== "I" ? t.id : TOP_NAME[t.id]} />
     );
   });
 }
@@ -83,19 +69,21 @@ export function SizeMarks({ design, layout, found }: { design: Design; layout: L
       const wrong = found.filter((i) => i.step === "measure" && i.top === t.id);
       const badLen = wrong.some((i) => i.field === "length");
       const badDep = wrong.some((i) => i.field === "depth");
-      const v = t.id === "A" && view === "plan" ? t.depth + 170 : small ? t.depth / 2 : -150;
+      // On a phone the line runs along the worktop itself, with its label clear of the name.
+      const isle = t.id === "I";
+      const v = small ? (isle ? t.depth + 130 : t.depth / 2) : t.id === "A" && view === "plan" ? t.depth + 170 : -150;
+      const nameAt = (t.metLeft + t.length - t.metRight) / 2 / t.length;
+      const labelAt = !small || isle ? 0.5 : nameAt > 0.55 ? 0.25 : 0.8;
       const end = t.rightEnd === "open" ? t.length + 150 : -150;
       const j = jointAt(planTop(t.length, t.depth, design.thickness));
       return (
         <group key={t.id}>
-          <Dim a={point(t, 0, v, y)} b={point(t, t.length, v, y)} label={`${mm(t.length)} mm`} bad={badLen} t={small && t.id !== "I" ? 0.62 : 0.5} />
+          <Dim a={point(t, 0, v, y)} b={point(t, t.length, v, y)} label={`${mm(t.length)} mm`} bad={badLen} t={labelAt} />
           {!small && <Dim a={point(t, end, 0, y)} b={point(t, end, t.depth, y)} label={`${mm(t.depth)} mm`} bad={badDep} />}
           {j !== null && (
             <>
               <Line points={[point(t, j, 0, y + 0.002), point(t, j, t.depth, y + 0.002)]} color={GREEN} lineWidth={2} dashed dashSize={0.05} gapSize={0.04} />
-              <Tag kind="pin" at={point(t, j, t.depth * 0.5, y)}>
-                Joint
-              </Tag>
+              <Label kind="pin" at={point(t, j, t.depth * 0.5, y)} text="Joint" />
             </>
           )}
         </group>
@@ -113,27 +101,21 @@ export function FeaturePins({ design, layout, found }: { design: Design; layout:
     const t = c && top(c.top);
     if (c && t)
       out.push(
-        <Tag key={k} kind={bad(k) ? "bad" : "pin"} at={point(t, c.left + c.w / 2, c.front + c.d / 2, y + (k === "sink" ? 0.02 : 0.16))}>
-          {k === "sink" ? "Sink" : "Hob"}
-        </Tag>,
+        <Label key={k} kind={bad(k) ? "bad" : "pin"} at={point(t, c.left + c.w / 2, c.front + c.d / 2, y + (k === "sink" ? 0.02 : 0.16))} text={k === "sink" ? "Sink" : "Hob"} />,
       );
   }
   for (const h of design.holes) {
     const t = top(h.top);
     if (t)
       out.push(
-        <Tag key={h.id} kind={bad(`hole-${h.id}`) ? "bad" : "pin"} at={point(t, h.left, t.depth - h.back, y + 0.12)}>
-          {h.use === "tap" ? "Tap hole" : "Cable hole"}
-        </Tag>,
+        <Label key={h.id} kind={bad(`hole-${h.id}`) ? "bad" : "pin"} at={point(t, h.left, t.depth - h.back, y + 0.12)} text={h.use === "tap" ? "Tap hole" : "Cable hole"} />,
       );
   }
   if (design.cornerJoint)
     for (const t of layout.tops)
       if (t.leftEnd === "stops" || t.rightEnd === "stops")
         out.push(
-          <Tag key={`j${t.id}`} kind="pin" at={point(t, t.leftEnd === "stops" ? 0 : t.length, t.depth / 2, y + 0.14)}>
-            Corner joint
-          </Tag>,
+          <Label key={`j${t.id}`} kind="pin" at={point(t, t.leftEnd === "stops" ? 0 : t.length, t.depth / 2, y + 0.14)} text="Corner joint" />,
         );
   return <>{out}</>;
 }
@@ -173,9 +155,7 @@ export function PlacingMarks({ design, layout, found }: { design: Design; layout
           <Dim a={point(t, r, v, y)} b={point(t, t.length, v, y)} label={unit(t.length - r)} bad={badLeft} t={near(t.length - r)} />
         )}
         {!belfast && (
-          <Tag kind={badFront ? "bad" : "dim"} at={point(t, c.left + c.w / 2, small ? -70 : -110, y)}>
-            {mm(c.front)} mm to front edge
-          </Tag>
+          <Label kind={badFront ? "bad" : "dim"} at={point(t, c.left + c.w / 2, small ? -70 : -110, y)} text={`${mm(c.front)} mm to front edge`} />
         )}
       </>
     );
@@ -189,9 +169,7 @@ export function PlacingMarks({ design, layout, found }: { design: Design; layout
     <>
       <Dim a={point(t, h.left, v, y)} b={point(t, 0, v, y)} label={unit(h.left)} bad={bad} t={near(h.left)} />
       <Dim a={point(t, h.left, v, y)} b={point(t, t.length, v, y)} label={unit(t.length - h.left)} bad={bad} t={near(t.length - h.left)} />
-      <Tag kind={bad ? "bad" : "dim"} at={point(t, h.left, v - 170, y)}>
-        {mm(h.back)} mm from the back
-      </Tag>
+      <Label kind={bad ? "bad" : "dim"} at={point(t, h.left, v - 170, y)} text={`${mm(h.back)} mm from the back`} />
     </>
   );
 }
