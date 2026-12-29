@@ -6,6 +6,7 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { stuffOf, type Design, type Shape } from "@/lib/design";
 import { seamOf } from "@/lib/joints";
 import { at, type Layout } from "@/lib/layout";
+import { edgeCorner } from "@/lib/outline";
 import { boxOf } from "@/lib/rules";
 import { useStore } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
@@ -57,7 +58,7 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
   const top = useStore((s) => s.top);
   const f = design.features[top];
   // Frame the sink or hob again when a different one is picked, and each new hole or joint.
-  const placing = panel && [top, panel === "sink" && f.sink ? [f.sink.fit, f.sink.model, f.sink.own] : panel === "holes" ? f.holes?.items.length : panel === "joints" ? f.joints?.spots : 0];
+  const placing = panel && [top, panel === "sink" && f.sink ? [f.sink.fit, f.sink.model, f.sink.own] : panel === "holes" ? f.holes?.items.length : panel === "joints" ? f.joints?.spots : panel === "edge" ? f.edge?.sides : panel === "bevel" ? f.bevel?.sides : 0];
   // Move the camera when the kitchen changes size, not while something is dragged.
   const shapeKey = JSON.stringify([design.shape, design.island, design.sizes, placing]);
 
@@ -105,6 +106,18 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
         if (!seams.length) for (const u of [0, t.length]) for (const v of [0, t.depth]) add(u, v, y);
         from = back.clone().multiplyScalar(-1.2).add(new Vector3(0, 2.6, 0));
         if (small) Object.assign(pads, { t: 62, b: 26, l: 8, r: 8 });
+      } else if (panel === "edge" || panel === "bevel") {
+        // Right up to one corner, close enough to see 3mm, and nearly side on so the shape of the edge shows.
+        const { end, row } = edgeCorner(t, d.features[t.id][panel]?.sides ?? []);
+        const thick = stuffOf(d, t.id).thickness;
+        const wide = Math.max(64, thick * 2);
+        const e = end === "right" ? t.length : end === "left" ? 0 : t.length / 2;
+        const s = end === "left" ? -1 : 1;
+        const v = row === "back" ? t.depth : 0;
+        const n = row === "back" ? -1 : 1;
+        for (const u of [e, e - s * wide]) for (const w of [v, v + n * wide * 0.7]) for (const h of [y, y - thick * M]) add(u, w, h);
+        from = along.multiplyScalar(s * 1.15).addScaledVector(back, -n * 0.7).add(new Vector3(0, 0.55, 0));
+        Object.assign(pads, small ? { t: 66, b: 52, l: 20, r: 20 } : { b: 104 });
       } else if (cut || hole || whole) {
         const mid = cut ? cut.left + cut.w / 2 : hole ? hole.left : t.length / 2;
         const half = small && !whole ? Math.max(480, (cut?.w ?? 0) / 2 + 260) : Infinity;
@@ -159,5 +172,5 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
     if (c && zoom.n) void c.dolly(zoom.by * c.distance * 0.22, true);
   }, [zoom]);
 
-  return <CameraControls ref={ref} makeDefault minDistance={0.8} maxDistance={30} smoothTime={0.35} draggingSmoothTime={0.08} dollySpeed={0.6} />;
+  return <CameraControls ref={ref} makeDefault minDistance={panel === "edge" || panel === "bevel" ? 0.12 : 0.8} maxDistance={30} smoothTime={0.35} draggingSmoothTime={0.08} dollySpeed={0.6} />;
 }

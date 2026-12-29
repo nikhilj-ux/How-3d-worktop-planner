@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { newDesign, type Design, type Shape } from "./design";
 import { fixings, meets, seamOf } from "./joints";
 import { at, layout } from "./layout";
+import { edgeCorner } from "./outline";
 
 const kitchen = (shape: Shape): Design => ({ ...newDesign(), shape });
 
@@ -41,5 +42,20 @@ describe("butt joints", () => {
     const { bolts, dowels } = fixings("combo");
     expect(dowels).toHaveLength(3);
     for (const b of bolts) for (const d of dowels) expect(Math.abs(b - d) * 600).toBeGreaterThan(60);
+  });
+});
+
+describe("looking at an edge", () => {
+  const tops = (s: Shape) => layout(kitchen(s)).tops;
+  const of = (s: Shape, id: string) => tops(s).find((t) => t.id === id)!;
+  it("picks an open end that is not shaped, so the end shows the profile from the side", () => {
+    expect(edgeCorner(of("l-left", "A"), ["face"])).toEqual({ end: "right", row: "face" });
+    expect(edgeCorner(of("l-left", "I"), ["face", "right"])).toEqual({ end: "left", row: "face" });
+    expect(edgeCorner(of("l-left", "I"), ["left"])).toEqual({ end: "left", row: "face" });
+    expect(edgeCorner(of("l-left", "I"), ["back"])).toEqual({ end: "right", row: "back" });
+    expect(edgeCorner(of("l-left", "I"), [])).toEqual({ end: "right", row: "face" });
+  });
+  it("copes with a worktop between two others, which has no open end", () => {
+    expect(edgeCorner(of("u", "A"), ["face"]).end).toBeNull();
   });
 });

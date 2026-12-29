@@ -6,7 +6,8 @@ import { mm } from "@/lib/catalogue";
 import { stuffOf, topName, type Design } from "@/lib/design";
 import { seamOf } from "@/lib/joints";
 import { at, type Layout, type Top } from "@/lib/layout";
-import { barsAt, barSpan } from "@/lib/outline";
+import { EDGE } from "@/lib/features";
+import { barsAt, barSpan, edgeCorner } from "@/lib/outline";
 import { planOf } from "@/lib/pricing";
 import { boxOf, jointAt, type Issue } from "@/lib/rules";
 import { useStore } from "@/store";
@@ -123,6 +124,7 @@ export function FeaturePins({ design, layout, found }: { design: Design; layout:
 /** What the open panel is about: outlines, distances and hidden steel. */
 export function PlacingMarks({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
   const panel = useStore((s) => s.panel);
+  const view = useStore((s) => s.view);
   const active = useStore((s) => s.top);
   const small = useThree((s) => s.size.width < 700);
   const y = UNIT_TOP + stuffOf(design, active).thickness * M + 0.003;
@@ -201,6 +203,16 @@ export function PlacingMarks({ design, layout, found }: { design: Design; layout
       const [a, b] = barSpan(t, f, x);
       return <group key={x}>{lines([[x - 25, a], [x + 25, a], [x + 25, b], [x - 25, b], [x - 25, a]].map(([u, v]) => point(t, u, v, y)), false)}</group>;
     });
+  if ((panel === "edge" || panel === "bevel") && view === "close") {
+    // Close up, name the cut where it can be seen.
+    const cut = panel === "bevel" ? null : f.edge?.profile ? EDGE[f.edge.profile] : null;
+    if (!cut) return null;
+    const { end, row } = edgeCorner(t, f.edge!.sides);
+    const u = end === "right" ? t.length : end === "left" ? 0 : t.length / 2;
+    const size = cut.top.kind === "round" ? `R${cut.top.size}mm` : `${cut.top.size}mm chamfer`;
+    const thick = stuffOf(design, t.id).thickness;
+    return <Label kind="dim" at={point(t, u, row === "back" ? t.depth : 0, y - thick * 1.14 * M)} text={cut.bottom ? `${size}, top and bottom` : size} />;
+  }
   if (panel === "edge" && f.edge?.profile)
     return f.edge.sides.map((s) => {
       // Just outside the edge, so it does not cover the profile.

@@ -61,6 +61,10 @@ for wood, with the same fields, limits and prices, except:
   a missing matching joint is easy to see. **Three dowels comes from live. Three bolts is the usual number for a
   600mm worktop, not a figure from the workshop.** Sizes and spacing are a guide too: see `lib/joints.ts`.
 - Edge profile, oiling and T-bar can be copied to every worktop.
+- Picking an edge profile or a bevel takes the camera right up to that edge, at an open end where the shape shows from
+  the side. The profile shows on the front before any side is picked. **Shapes are drawn at the size in their name.**
+  Live's own small pictures are bigger than that: at 40mm thick they show R3 as about 7mm, R6 as about 11mm, the 6mm
+  chamfer as about 8mm and the 12mm one as about 14mm.
 - The shortest worktop is 300mm. Live allows 20mm.
 - Upstands are extra. Live does not have them.
 - The "See how it works" guides cover the same points as live, with our own wording and drawings. They

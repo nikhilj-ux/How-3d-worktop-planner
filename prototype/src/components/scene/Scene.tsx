@@ -3,7 +3,7 @@ import { Environment, Lightformer } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useMemo } from "react";
 import { NeutralToneMapping, PCFShadowMap } from "three";
-import { isMixed, plain, stuffOf, type TopId } from "@/lib/design";
+import { isMixed, plain, stuffOf, withFeature, type TopId } from "@/lib/design";
 import { layout as makeLayout, type Layout } from "@/lib/layout";
 import { issues } from "@/lib/rules";
 import { useStore } from "@/store";
@@ -66,7 +66,14 @@ function Kitchen() {
   };
   const single = design.shape === "single";
   const placing = step === "features" && !!panel && panel !== "upstands";
-  const shown = useMemo(() => (step === "layout" ? { ...design, features: plain() } : design), [design, step]);
+  const top = useStore((s) => s.top);
+  const shown = useMemo(() => {
+    if (step === "layout") return { ...design, features: plain() };
+    const edge = design.features[top].edge;
+    // A profile shows on the front as soon as it is picked, before any side is.
+    if (panel === "edge" && edge?.profile && !edge.sides.length) return withFeature(design, top, "edge", { ...edge, sides: ["face"] });
+    return design;
+  }, [design, step, panel, top]);
   return (
     <>
       <LabelTracker />

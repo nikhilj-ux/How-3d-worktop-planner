@@ -357,6 +357,7 @@ function EdgePanel() {
     <Panel id="edge" cost={FEES.edgePerMetre} unit="per metre">
       <Group title="Select edge profile" side="Images are of the side view.">
         <EdgePicker value={f.profile} onChange={(profile) => patch({ profile })} />
+        {f.profile && !f.sides.length && <p className="text-ink-2">Shown on the front edge so you can see it. Now pick the sides you want.</p>}
       </Group>
       <Group title="Select sides to profile">
         <p>Please select a side that you want to apply Edge Profiling to. You can select multiple sides.</p>

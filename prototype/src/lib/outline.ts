@@ -152,6 +152,18 @@ export function barsAt(t: Top, f: Features) {
   return n === 1 ? [(a + b) / 2] : n === 2 ? [a, b] : n === 3 ? [a, (a + b) / 2, b] : [];
 }
 
+/**
+ * Where to look at an edge from: a corner where its shape shows from the side. Best is an end that is open and not
+ * shaped itself, so the end works like a cross-section. Null for the end when both ends are against something.
+ */
+export function edgeCorner(t: Top, sides: Side[]): { end: "left" | "right" | null; row: "face" | "back" } {
+  const open = (["right", "left"] as const).filter((e) => (e === "left" ? t.leftEnd : t.rightEnd) === "open");
+  const long = !sides.length || sides.includes("face") || sides.includes("back");
+  const row = sides.includes("back") && !sides.includes("face") ? "back" : "face";
+  if (long) return { end: open.find((e) => !sides.includes(e)) ?? open[0] ?? null, row };
+  return { end: open.find((e) => sides.includes(e)) ?? open[0] ?? null, row };
+}
+
 export function outline(d: Design, t: Top): Piece[] {
   const { length: L, depth: D } = t;
   const f = d.features[t.id];

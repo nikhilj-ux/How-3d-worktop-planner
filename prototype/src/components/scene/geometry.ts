@@ -32,8 +32,8 @@ export function roundedRect(path: Path, x: number, y: number, w: number, d: numb
   return path;
 }
 
-/** Plain edges get a hair of a chamfer, so they catch the light. */
-const PLAIN: Cut = { kind: "chamfer", size: 1.2 };
+/** Plain edges get a hair of a chamfer, as sanding leaves, so they catch the light. */
+const PLAIN: Cut = { kind: "chamfer", size: 0.7 };
 
 /** The shape of each side that is not plain. */
 export type Edges = Partial<Record<Side, { top: Cut; bottom: Cut | null }>>;
@@ -84,7 +84,7 @@ export function solid(piece: Piece, thickness: number, edges: Edges, skin: Skin)
   // Every stretch uses the same heights, so neighbouring edge shapes meet exactly at the corners.
   const heights = new Set([0, thickness, PLAIN.size, thickness - PLAIN.size]);
   const add = (c: Cut, up: (n: number) => number) => {
-    const n = c.kind === "round" ? 6 : 1;
+    const n = c.kind === "round" ? 10 : 1;
     for (let i = 1; i <= n; i++) heights.add(up(c.size * (1 - Math.cos((Math.PI / 2) * (i / n)))));
   };
   for (const e of Object.values(edges)) {
@@ -92,34 +92,48 @@ export function solid(piece: Piece, thickness: number, edges: Edges, skin: Skin)
     if (e.bottom) add(e.bottom, (n) => n);
   }
   const levels = [...heights].filter((z) => z >= 0 && z <= thickness).sort((a, b) => a - b);
-  const rings = levels.map((z) =>
+  /** How far each stretch is cut back at each height. */
+  const back = levels.map((z) =>
     loops.map((l) =>
-      inset(
-        l,
-        l.sides.map((s) => {
-          const c = cuts(s);
-          return Math.max(step(c.top, thickness - z), step(c.bottom, z));
-        }),
-      ),
+      l.sides.map((s) => {
+        const c = cuts(s);
+        return Math.max(step(c.top, thickness - z), step(c.bottom, z));
+      }),
     ),
+  );
+  const rings = back.map((level) => loops.map((l, h) => inset(l, level[h])));
+  /** How far it is over the edge to each height, measured along the shape itself, starting where the edge would be. */
+  const over = back.map((level) => level.map((side) => side.map(() => 0)));
+  loops.forEach((l, h) =>
+    l.sides.forEach((_, i) => {
+      over[levels.length - 1][h][i] = back[levels.length - 1][h][i];
+      for (let k = levels.length - 2; k >= 0; k--) over[k][h][i] = over[k + 1][h][i] + Math.hypot(back[k + 1][h][i] - back[k][h][i], levels[k + 1] - levels[k]);
+    }),
   );
 
   const pos: number[] = [];
   /** For each triangle: 0 the top and bottom, 1 a side of the worktop, 2 the inside of a cut-out. */
   const part: number[] = [];
-  const put = (p: P, z: number) => pos.push(p[0] * M, p[1] * M, z * M);
+  /** For each point: how far it is cut back, how far over the edge it is, and how far that is in all. */
+  const trail: number[] = [];
+  const put = (p: P, z: number, cutBack = 0, along = 0, all = 0) => {
+    pos.push(p[0] * M, p[1] * M, z * M);
+    trail.push(cutBack, along, all);
+  };
   for (let k = 0; k + 1 < levels.length; k++)
     loops.forEach((l, h) => {
       const lo = rings[k][h];
       const hi = rings[k + 1][h];
       l.pts.forEach((_, i) => {
         const n = (i + 1) % l.pts.length;
-        put(lo[i], levels[k]);
-        put(lo[n], levels[k]);
-        put(hi[n], levels[k + 1]);
-        put(lo[i], levels[k]);
-        put(hi[n], levels[k + 1]);
-        put(hi[i], levels[k + 1]);
+        const low = [levels[k], back[k][h][i], over[k][h][i], over[0][h][i]] as const;
+        const high = [levels[k + 1], back[k + 1][h][i], over[k + 1][h][i], over[0][h][i]] as const;
+        put(lo[i], ...low);
+        put(lo[n], ...low);
+        put(hi[n], ...high);
+        put(lo[i], ...low);
+        put(hi[n], ...high);
+        put(hi[i], ...high);
         part.push(...(h || !l.sides[i] ? [2, 2] : [1, 1]));
       });
     });
@@ -170,7 +184,11 @@ export function solid(piece: Piece, thickness: number, edges: Edges, skin: Skin)
       if (wall && look.rows) {
         // Wood. An end shows each stave's own colour. A long side carries on down the stave it was cut from.
         if (end) u -= Math.sign(n.x) * 5;
-        else v = alongStave(v, Math.sign(n.y), drop, look.rows, TV);
+        else {
+          // Measured over the shape, so the grain runs along a chamfer or a curve instead of smearing down it.
+          const out = Math.sign(n.y);
+          v = alongStave(v - out * trail[k * 3], out, trail[k * 3 + 1], Math.max(40, trail[k * 3 + 2]), look.rows, TV);
+        }
       } else if (wall && end) u += Math.sign(n.x) * drop;
       else if (wall) v -= Math.sign(n.y) * drop;
       uv[k * 2] = u / TU;
@@ -186,7 +204,7 @@ export function solid(piece: Piece, thickness: number, edges: Edges, skin: Skin)
 }
 
 /** Folds the front of a worktop back into the row of staves at its edge, so the edge is one stave, not two. */
-function alongStave(v: number, out: number, drop: number, rows: number[], tile: number): number {
+function alongStave(v: number, out: number, drop: number, most: number, rows: number[], tile: number): number {
   const m = ((v % tile) + tile) % tile;
   // Just inside the edge, so a worktop that starts on a line between staves uses the one it is made of.
   const inside = (((m + out * 2) % tile) + tile) % tile;
@@ -195,7 +213,7 @@ function alongStave(v: number, out: number, drop: number, rows: number[], tile: 
   const from = rows[i];
   const to = rows[i + 1] ?? tile;
   const room = Math.max(4, (out > 0 ? to - inside : inside - from) - 1);
-  return v + out * (2 + Math.min(drop, 40) * Math.min(1, room / 40));
+  return v + out * (2 + Math.min(drop, most) * Math.min(1, room / most));
 }
 
 /** An open-topped bowl. The top of the rim is at z = 0. */

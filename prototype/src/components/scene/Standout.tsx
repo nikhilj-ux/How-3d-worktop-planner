@@ -24,6 +24,9 @@ const loop = (l: Loop, z: number) => [...l.pts, l.pts[0]].map(([x, y]) => [x * M
 
 export function Outlines({ design, layout, isDark, view }: { design: Design; layout: Layout; /** Whether a worktop is a dark one. */ isDark: (id: TopId) => boolean; view: View }) {
   return layout.tops.map((t) => {
+    const f = design.features[t.id];
+    // The line follows the full size, so close up it would float off an edge that has been cut back.
+    if (view === "close" && (f.edge?.profile || f.bevel)) return null;
     const dark = isDark(t.id);
     // Close up, the edge itself is what people are looking at, so the line steps back.
     const opacity = view === "close" ? 0.3 : dark ? 0.75 : 0.65;
