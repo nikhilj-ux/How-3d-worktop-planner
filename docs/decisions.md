@@ -23,6 +23,8 @@ the few places the prototype differs. Features belong to one worktop at a time, 
 ## Sizes
 
 - Customers type wall measurements **or** pick a stock size.
+- Thickness is chosen on the measurements screen, for both routes, not with the material. It is the same
+  for every worktop.
 - We tell them when a slightly smaller size saves money, and what offcut they will get.
 - Longer than one board: offer a joint, or shortening it to one piece.
 

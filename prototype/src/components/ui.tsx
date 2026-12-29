@@ -179,7 +179,11 @@ export function Field({ label, value, onChange, bad, min = 0, max = 9999, hint, 
   );
 }
 
-export const Fields = ({ children }: { children: ReactNode }) => <div className="-mb-4 grid grid-cols-2 gap-x-3 [&>*]:mb-4">{children}</div>;
+export const Fields = ({ children }: { children: ReactNode }) => (
+  <div className="flow-root">
+    <div className="-mb-4 grid grid-cols-2 gap-x-3 [&>*]:mb-4">{children}</div>
+  </div>
+);
 
 export function Note({ icon = "info", children }: { icon?: "info" | "check"; children: ReactNode }) {
   return (

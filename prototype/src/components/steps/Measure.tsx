@@ -18,8 +18,24 @@ const PLACE: Record<TopId, string> = { A: "Longest wall", B: "From the corner", 
 
 const chip = (on: boolean) => `min-h-11 min-w-12 rounded-lg px-3 text-sm ${on ? "border-2 border-leaf bg-leaf-soft font-semibold" : "border border-ink bg-white hover:bg-soft"}`;
 
+/** One thickness for the whole kitchen, so the worktops line up. */
+function ThicknessChips() {
+  const thickness = useStore((s) => s.design.thickness);
+  const set = useStore((s) => s.set);
+  return (
+    <div role="group" aria-label="Thickness" className="flex flex-wrap items-center gap-2">
+      <span className="w-full text-[13px]">Thickness: (the same for every worktop)</span>
+      {([20, 27, 40] as const).map((x) => (
+        <button key={x} type="button" aria-pressed={thickness === x} onClick={() => set((d) => ({ ...d, thickness: x, joinOk: [] }))} className={chip(thickness === x)}>
+          {x}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Every board, listed and named as on the live builder. */
-function StockPicker({ t, thickness, onThickness, onPick }: { t: Top; thickness: Thickness; onThickness: (t: Thickness) => void; onPick: (l: number, w: number) => void }) {
+function StockPicker({ t, thickness, onPick }: { t: Top; thickness: Thickness; onPick: (l: number, w: number) => void }) {
   const [only, setOnly] = useState<number | null>(null);
   const name = useId();
   const boards = BOARDS.filter((b) => b.thickness === thickness && (!only || b.length === only)).sort((a, b) => Number(b.inStock) - Number(a.inStock) || a.length - b.length || a.width - b.width);
@@ -33,14 +49,7 @@ function StockPicker({ t, thickness, onThickness, onPick }: { t: Top; thickness:
           </button>
         ))}
       </div>
-      <div role="group" aria-label="Thickness" className="flex flex-wrap items-center gap-2">
-        <span className="w-full text-[13px]">Thickness: (the same for every worktop)</span>
-        {([20, 27, 40] as const).map((x) => (
-          <button key={x} type="button" aria-pressed={thickness === x} onClick={() => onThickness(x)} className={chip(thickness === x)}>
-            {x}
-          </button>
-        ))}
-      </div>
+      <ThicknessChips />
       <ul className="space-y-2">
         {boards.map((b) => {
           const on = b.inStock && b.length === t.length && b.width === t.depth;
@@ -103,7 +112,7 @@ export function MeasureStep({ small }: { small: boolean }) {
           </div>
         )}
         {stockSize ? (
-          <StockPicker t={t} thickness={d.thickness} onThickness={(thickness) => set((x) => ({ ...x, thickness, joinOk: [] }))} onPick={(l, w) => size(t.id, { length: l + allowance({ ...d, sizes: { ...d.sizes, [t.id]: { ...s, depth: w } } }, t.id), depth: w })} />
+          <StockPicker t={t} thickness={d.thickness} onPick={(l, w) => size(t.id, { length: l + allowance({ ...d, sizes: { ...d.sizes, [t.id]: { ...s, depth: w } } }, t.id), depth: w })} />
         ) : (
           <Fields>
             <Field label="Length" value={s.length} min={300 + allowance(d, t.id)} hint={isle ? `Min. 300mm` : "The whole wall"} bad={!!join || wrong.some((i) => i.field === "length")} onChange={(length) => size(t.id, { length })} />
@@ -156,6 +165,7 @@ export function MeasureStep({ small }: { small: boolean }) {
           ))}
         </div>
       )}
+      {!stockSize && <ThicknessChips />}
       {(small || stockSize ? tops.filter((t) => t.id === active) : tops).map(card)}
       {small && <LinkButton onClick={() => setStockSize(!stockSize)}>{stockSize ? "Enter my measurements instead" : "Pick a stock size instead"}</LinkButton>}
       {saving && (

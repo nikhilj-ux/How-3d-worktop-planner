@@ -1,8 +1,6 @@
 "use client";
-import { Choice, Group, Heading, Note, Problem } from "@/components/ui";
+import { Choice, Heading, Note } from "@/components/ui";
 import { CHECKED_ON } from "@/lib/catalogue";
-import { issues } from "@/lib/rules";
-import { useStore } from "@/store";
 
 const WOODS = [
   { id: "prime-oak", name: "Prime Oak", ready: true },
@@ -14,9 +12,6 @@ const WOODS = [
 ];
 
 export function MaterialStep() {
-  const d = useStore((s) => s.design);
-  const set = useStore((s) => s.set);
-  const wrong = issues(d).filter((i) => i.noBoard);
   return (
     <>
       <Heading title="Which worktop material do you prefer?" text="Your kitchen updates as you pick. Zoom in to check the grain." />
@@ -41,21 +36,6 @@ export function MaterialStep() {
           </li>
         ))}
       </ul>
-      <Group title="Thickness">
-        <Choice
-          label="Thickness"
-          value={d.thickness}
-          onChange={(thickness) => set((x) => ({ ...x, thickness, joinOk: [] }))}
-          options={[
-            { value: 20, label: "20mm" },
-            { value: 27, label: "27mm" },
-            { value: 40, label: "40mm" },
-          ]}
-        />
-      </Group>
-      {wrong.map((i) => (
-        <Problem key={i.top + i.title} issue={i} />
-      ))}
       <Note>
         Prices and stock are a copy taken on {CHECKED_ON}.
       </Note>
