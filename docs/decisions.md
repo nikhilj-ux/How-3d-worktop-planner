@@ -43,6 +43,9 @@ the few places the prototype differs. Features belong to one worktop at a time, 
   for every worktop that shares a material.
 - We tell them when a slightly smaller size saves money, and what offcut they will get.
 - Longer than one board: offer a joint, or shortening it to one piece.
+- **Offcuts** (30 December 2026), the same as live, **for kitchen layouts and for "Just one worktop"**:
+  - *As it is*: free. They get what is left, with no features on it.
+  - *Custom size*: £12.50 for each offcut. Each one becomes its own piece, and can have features added to it.
 
 ## Sinks, taps and hobs
 

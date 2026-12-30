@@ -1,69 +1,69 @@
-# Handover: how the worktops are made
+# Handover
 
-Written on 29 December 2026, when the other products went in. Read this before changing or adding a worktop.
+Updated on 30 December 2026. Read this first in a new chat.
 
-- Work in `~/Developer/How-3d-worktop-planner`. **Do not use the copy on the Desktop**: iCloud damaged it.
-- This Mac has 8 GB of memory. Run the picture scripts two at a time at most, which they do by themselves. More than
-  that fills the disk with swap.
+## The job now
+
+**Make every feature work the way it does on the live Custom Worktop Builder (CWB), one tool at a time, starting with
+Cut to size.** The user's words: focus only on functionality, because a lot that is on live is missing from ours.
+
+- No new looks, products or room work unless a feature needs it.
+- The list, the gaps and the order are in [Matching live](live-parity.md). Cut to size has been compared with live and
+  is ready to build. The other tools have the right fields and prices, but their behaviour has not been compared.
+
+**Start here:** agree the one open choice, which is what happens to a board the customer picked ("To decide with the
+user first" in that page). Then build Cut to size from the top of its list, for kitchen layouts **and** "Just one
+worktop".
 
 ## Where things are
 
+- Work in `~/Developer/How-3d-worktop-planner`. **Do not use the copy on the Desktop**: iCloud damaged it.
+- GitHub: `nikhilj-ux/How-3d-worktop-planner`, private. Everything is on `main`.
+- Online: https://how-3d-worktop-planner.nikhil-j-df3.workers.dev/. **Every push to `main` goes live in a minute or
+  two**, and the page is public. Build bigger changes on a branch, which gets its own preview. Settings are in the
+  [README](../README.md).
+- `other-worktops` on GitHub is an old branch that is no longer needed. Ask before deleting it.
+
+## What works today
+
+- Start, layout, material, measurements, features and review, for five kitchen shapes with an island, or one worktop
+- 51 worktops, mixing two in one kitchen, and all 13 tools with live's fields and prices
+- 3D, Plan, Close-up and the cutting drawing. T-bars, joints and edge profiles are drawn on the worktop
+- Undo, saving in the browser, and a link to share. 154 tests
+
+Not real yet: the basket, quotes, and live prices and stock. Prices are a copy from 29 December 2026.
+
+## Where to change things
+
 | What | Where |
 | --- | --- |
-| Names, sizes, prices, stock, upstands | `prototype/src/lib/products.json`, made by `prototype/scripts/read_shop.py` |
-| How each one looks: picture, size, core, front edge, shine | `prototype/src/lib/looks.ts` |
-| Which tools each material has | `NOT_FOR` in `prototype/src/lib/design.ts` |
-| Drawing the surface and the cut edges | `prototype/src/components/scene/surface.ts` |
-| Wrapping the pattern over the edges | `solid()` in `prototype/src/components/scene/geometry.ts` |
-| The pictures | `prototype/public/textures`, full size and `-s` for phones and first load |
-| The scripts that make them | `blender/textures` |
-| Where every photo came from | `blender/photos/sources.json`. Get them with `blender/textures/fetch.py` |
+| A design, its worktops and features | `prototype/src/lib/design.ts` |
+| Choosing boards, offcuts and the price | `prototype/src/lib/pricing.ts` |
+| Limits and error messages | `prototype/src/lib/rules.ts` |
+| Tool names and options | `prototype/src/lib/features.ts`, prices in `catalogue.ts` |
+| Every tool's panel. Cut to size is `CutPanel` | `prototype/src/components/steps/Features.tsx` |
+| Sizes and the board list | `prototype/src/components/steps/Measure.tsx` |
+| The summary | `prototype/src/components/steps/Review.tsx` |
+| The cutting drawing | `prototype/src/lib/drawing.ts`, `components/CuttingDrawing.tsx` |
+| The 3D worktops | `prototype/src/components/scene/` |
 
-## How the pictures are made
+A worktop's material is read with `stuffOf(d, id)`, never from `d.product` or `d.thickness`.
 
-Everything comes from our own photos: the shop, and the "Marc Photoshoot" and "Wooden" folders in Drive. The scripts
-need Python with `numpy`, `opencv-python-headless` and `pillow`.
+## How the user likes to work
 
-- **Staves (`wood.py`).** Finds the rows of staves in straight-down photos, and lays whole rows out at 40mm. The
-  staves and joints are real. `ROWS_DEBUG=<folder>` draws the lines it found, to check them.
-- **Full stave (`planks.py`).** Cuts whole planks out of photos of whole boards, and carries each one on lengthways.
-  It prints where each plank starts, which goes into `PLANKS` in `looks.ts` so the end grain lines up.
-- **Marble, stone and plain (`pattern.py`).** The straight-down sink photos show about 1,250 x 850mm of a real board.
-  The sharp close-ups are matched onto them, which also gives their true scale: the sink opening is 404mm. The rest
-  of the board is carried on in large real pieces, joined where the veins meet.
-- **Colour** is taken from the shop's photo of the same worktop.
+- Look at live first, then suggest an approach and wait for a yes before a big change. They like a few clear options.
+- Plain words. They review on screen and send screenshots.
+- Field names, options and wording exactly as live, in UK spelling.
+- Keep these notes and the GitHub issues up to date, and push when a piece is finished and tested.
 
-**What is real, and what is not.** The surface, scale and colour are from real boards. The *layout* across a full 3M
-or 4M is not one real board: rows, planks or pieces are used more than once. Supplier scans of full boards would fix
-this for the marbles. [The request is still open](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/19).
+## Before pushing
 
-## Cut edges
+Run the tests, lint and build in `prototype/`, and check the screens at desktop and phone width. This Mac has 8 GB of
+memory, so do not run many heavy jobs at once. Editing `store.ts` reloads the page and can lose a design the user has
+open, so save theirs first.
 
-- **Solid wood:** ends show rings in each stave's own colour. The front carries on down the same stave.
-- **Compact laminate:** the solid core, black or white, at every edge and cut-out.
-- **Laminate:** the pattern rolls over a round front or turns a square one. Cut-outs show chipboard.
-- **Solid surface:** the same all the way through.
+## Later, not now
 
-## Checking one
-
-1. Run the prototype and open http://localhost:3000/compare. It shows a corner in the kitchen's own light.
-2. For all of them: `node scripts/capture.mjs <folder> corner` from `prototype/`. Views: corner, end, top, slab.
-3. Hold each beside its shop photo. Compare colour, scale, pattern, core and shine.
-
-The room's light makes a surface lighter than its picture. `BALANCE` in `surface.ts` takes that back, so match what
-is on screen, not the picture file.
-
-## Adding one
-
-1. Add its shop name to `scripts/read_shop.py` and run it.
-2. Add its photos to `sources.json`, and an entry to `wood.py`, `planks.py` or `pattern.py`. Run that for it.
-3. Add it to `looks.ts`. Run `blender/textures/swatches.py` for its small picture in the list.
-4. Run the tests. They fail if a picture is missing.
-
-## Reading live
-
-- Live remembers the last choice, and ignores the product in the link. Choose it through the screens.
-- Going back from solid surface to compact laminate kept showing solid surface. Start with a clean browser.
-- It keeps hidden copies of earlier screens in the page, so only read what is visible.
-- Panels fade in: wait a second before reading them.
-- Never press "Finalise and Add to basket".
+- A printable PDF of the cutting drawing, one page for each worktop. The user wants it after the drawing on screen.
+- The basket, quotes, live prices and stock, bathroom and desk, and splashbacks. See [Open questions](open-questions.md).
+- Bolt, dowel and edge profile sizes are waiting for the workshop.

@@ -5,7 +5,8 @@ measurements, place sinks and hobs, and see the price change as they go. The pla
 replace the current 2D builder.
 
 **Where it stands:** the designs are finished in Figma. The kitchen flow works as a local prototype, with all 51
-worktops that are in stock, and no basket. The [handover note](docs/handover.md) says how the worktops are made.
+worktops that are in stock, and no basket. It is online as a public
+prototype. **The work now is making every feature do what live does:** start with the [handover](docs/handover.md).
 
 ## Run it
 
@@ -70,6 +71,9 @@ it also left project files empty and broke the git history in a copy kept on the
 
 ## Read next
 
+- [Handover](docs/handover.md): what we are working on now
+- [Matching live](docs/live-parity.md): what live does that ours does not yet
+- [How the worktops are made](docs/how-worktops-are-made.md): pictures and cut edges
 - [Decisions](docs/decisions.md): what we agreed and why
 - [Features on the live builder](docs/live-builder-features.md): every field, option and price to match
 - [Cutting rules and prices](docs/cutting-rules-and-prices.md): the numbers the builder uses

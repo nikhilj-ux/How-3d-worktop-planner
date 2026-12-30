@@ -12,7 +12,6 @@ The prototype follows the live builder, or uses a sensible guess, until then.
 - [Settle three rules where the help centre and the calculator disagree](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/5)
 - [Decide what to do about walls that are not square](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/6)
 - [Confirm how close a sink or hob can be to the edge](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/16)
-- [Confirm how custom offcuts are charged](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/17)
 - [Get flat, high-resolution pictures of every product](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/19)
 
 Found while adding the other worktops, and not yet GitHub issues:
@@ -32,6 +31,9 @@ Found while adding the other worktops, and not yet GitHub issues:
 
 ## Still to build
 
+- [Make Cut to size work as it does on live](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/20). **Next**
+- [Compare every other tool with live, one at a time](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/21)
+- [Any number of worktops, with names, and saved drafts](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/22)
 - [Read live prices and stock from the shop](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/7)
 - [Connect the basket and quote buttons](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/8)
 - [Make the drawing customers approve before cutting](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/9)
@@ -44,6 +46,7 @@ Found while adding the other worktops, and not yet GitHub issues:
 
 ## Settled
 
+- [Confirm how custom offcuts are charged](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/17): £12.50 each, as on live
 - [Confirm the price of a joint](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/1)
 - [Confirm the spacing around tap and cable holes](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/2)
 - [Confirm the oiling price for deep worktops](https://github.com/nikhilj-ux/How-3d-worktop-planner/issues/4)

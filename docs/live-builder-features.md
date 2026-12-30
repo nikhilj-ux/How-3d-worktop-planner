@@ -4,13 +4,15 @@ Read from https://builder.houseofworktops.co.uk on 29 December 2026, with Prime 
 **The prototype copies these names, fields, options, limits and prices.** If live changes, change this
 page, `prototype/src/lib/features.ts` and `prototype/src/lib/catalogue.ts` together.
 
-Every feature belongs to one worktop. Every panel ends with an optional comment, "Adds to your total",
+**This page lists fields. How the tools behave, and what ours is missing, is in [Matching live](live-parity.md).**
+
+Every feature belongs to one piece: a worktop, or an offcut the customer keeps in a custom size. Every panel ends with an optional comment, "Adds to your total",
 Cancel, and Add feature to worktop. "Later" means the panel has "I'll confirm my ... measurements later",
 which hides the size and position boxes.
 
 | Tool | Fields | Limits | Price |
 | --- | --- | --- | --- |
-| Cut to size | Length, Width. Then: receive the offcut? As it is, or custom sizes | 4mm blade loss, ±2mm | First cut on each worktop £17.95, then £12.50. Custom offcuts £12.50 a cut |
+| Cut to size | Length, Width. Then: receive the offcut? As it is, or custom sizes | 4mm blade loss, ±2mm | First cut on each worktop £17.95, then £12.50. Custom offcuts £12.50 each, even when trimmed both ways |
 | Edge profile | One of six profiles. Back, Face, Left, Right | | £9.50 per metre of each side |
 | Oiling | 3-Coat, or SmoothGuard 5X | | £25.20 or £36.00 per metre of length, whatever the width |
 | Steel reinforcement (T-bar) | 1, 2 or 3 brackets | | By board width. Up to 620mm: £40, £65, £76. 720mm: £45, £68, £78. 930mm: £55, £75, £95. 1240mm: £65, £95, £115 |

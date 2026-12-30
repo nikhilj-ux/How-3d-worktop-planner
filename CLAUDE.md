@@ -2,7 +2,9 @@
 
 Read these before changing anything:
 
-- `docs/handover.md`: how each worktop's picture and cut edges are made. Read it before changing or adding one
+- @docs/handover.md: start here. What we are working on now, and what comes next
+- @docs/live-parity.md: what live does that ours does not yet, tool by tool
+- `docs/how-worktops-are-made.md`: how each worktop's picture and cut edges are made. Read it before changing or adding one
 - @README.md: what this is, how to run it, where things are
 - @docs/decisions.md: what is agreed. Do not reopen these without asking
 - @docs/live-builder-features.md: the names, fields, limits and prices to match
