@@ -86,16 +86,18 @@ export interface SinkModel {
   d: number;
   h: number;
   price: number;
+  /** The corners of its cut-out, set by the sink. The Line Series sits on top, so it has none. */
+  radius: number | null;
 }
-const m = (id: string, name: string, w: number, d: number, h: number, pounds: number): SinkModel => ({ id, name, w, d, h, price: pounds * 100 });
+const m = (id: string, name: string, w: number, d: number, h: number, pounds: number, radius: number | null = null): SinkModel => ({ id, name, w, d, h, price: pounds * 100, radius });
 export const SERIES: Record<string, { name: string; models: SinkModel[] }> = {
   micro: {
     name: "Micro Series",
-    models: [m("me400", "Sink ME400", 400, 400, 215, 100), m("me450", "Sink ME450", 400, 450, 215, 110), m("me500", "Sink ME500", 500, 400, 215, 125)],
+    models: [m("me400", "Sink ME400", 400, 400, 215, 100, 20), m("me450", "Sink ME450", 400, 450, 215, 110, 20), m("me500", "Sink ME500", 500, 400, 215, 125, 15)],
   },
   undermount: {
     name: "Undermount Series",
-    models: [m("d400", "D400", 400, 400, 190, 80), m("d450", "D450", 450, 400, 190, 90), m("d500", "D500", 500, 400, 190, 100)],
+    models: [m("d400", "D400", 400, 400, 190, 80, 50), m("d450", "D450", 450, 400, 190, 90, 50), m("d500", "D500", 500, 400, 190, 100, 50)],
   },
   line: {
     name: "Line Series",
@@ -111,6 +113,6 @@ export const SERIES: Record<string, { name: string; models: SinkModel[] }> = {
 };
 export const FIT_SERIES: Record<SinkFit, string[]> = { under: ["micro", "undermount"], over: ["micro", "line"], belfast: ["micro", "undermount"] };
 export const modelOf = (series: string | null, id: string | null) => SERIES[series ?? ""]?.models.find((x) => x.id === id) ?? null;
-/** Live fixes this for every sink we sell. */
-export const MODEL_RADIUS = 15;
+/** Live allows this many angled cuts on one piece. */
+export const MOST_ANGLES = 2;
 export const GROOVES = [350, 400] as const;

@@ -2,6 +2,7 @@
 import { mm, productOf, thicknesses } from "./catalogue";
 import { offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, USUAL_FRONT, HOB_SIZE, withBoard, withFeature, withOffcut, type Box, type Design, type FeatureId, type Features, type Hole, type SinkTap, type TopId } from "./design";
 import { allowance, corners, islandClearance, layout, type Top } from "./layout";
+import { MOST_ANGLES } from "./features";
 import { fit, mostLeft, OFFCUT_MIN } from "./offcuts";
 import { cutsOf, longestBoard, planOf, type TopPlan } from "./pricing";
 
@@ -199,6 +200,10 @@ function holeIssue(d: Design, top: Top, h: Hole, n: number): Issue | null {
     const b = boxOf(d, top, what);
     if (b && boxHitsHole(b, h, r)) return { ...base, field: "left", title: `Hole ${n} overlaps ${what} cutout, move them further apart` };
   }
+  // Said once for each pair, with the later hole.
+  const all = d.features[top.id].holes!.items;
+  const under = all.slice(0, n - 1).findIndex((x) => !x.later && Math.hypot(x.left - h.left, x.back - h.back) < r + x.dia / 2);
+  if (under >= 0) return { ...base, field: "left", title: `Hole ${under + 1} and Hole ${n}: these two holes overlap, move them further apart` };
   const j = jointAt(planOf(d, top));
   if (j !== null && Math.abs(h.left - j) < r + JOIN_GAP) return { ...base, field: "left", title: `Hole ${n}: must sit at least ${JOIN_GAP}mm from the joint` };
   return null;
@@ -247,6 +252,7 @@ function shapeIssues(d: Design, top: Top): Issue[] {
         out.push({ ...it, field: "left", title: `${what === "sink" ? "Sink" : "Hob"} cutout overlaps irregular cut ${n}, move them further apart` });
     }
   });
+  if ((f.angled?.items.length ?? 0) > MOST_ANGLES) out.push({ ...base, target: "angled", title: `Angled cut: only ${MOST_ANGLES} cuts are allowed` });
   f.angled?.items.forEach((a, i) => {
     if (a.later || !a.edge) return;
     const most = (a.edge === "left" || a.edge === "right" ? top.length : top.depth) - 1;

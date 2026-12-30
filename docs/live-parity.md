@@ -115,10 +115,33 @@ Seen on live on 30 December 2026.
 - [ ] **A different material for any of them.** In a kitchen ours allows it only for the piece that stands apart,
       because joined worktops must sit level. That decision stands for joined worktops.
 - [ ] **Rename a worktop**, with the pencil on its tab.
-- [ ] **Save** keeps a draft. It was not opened, so what it asks for is not known. Ours makes a link to share.
+- [ ] **Save** asks for an email address, and sends a link to carry on. Ours makes a link to share.
 - [ ] The summary has a tab for each worktop, Edit Worktop, a quantity column and "Total for all worktops".
 
 Live sells three materials: solid wood, compact laminate and solid surface. Laminate is ours only, agreed for launch.
+
+## Prices
+
+Checked against the price list inside the live builder on 30 December 2026: 646 boards, 22 charges and every sink.
+`prototype/scripts/check_live.py` does it again. Fixed that day:
+
+- T-bars go up **at** 720, 930 and 1240mm. Ours went up just after each stock width, so 800mm was £10 too much
+- Ash 4M x 720 x 40mm was missing
+- Sinks we sell have their own corner radius, not 15mm for all
+- Two holes cannot overlap, and a piece can have two angled cuts at most
+
+Live adds up unrounded prices, and we round each line to a penny, so a total could differ by a penny.
+
+## The cut-list calculator
+
+Compared on 30 December 2026. "Enter my measurements" now shares boards between worktops the same way. Two differences:
+
+- **Cutting charge.** The calculator charges £17.95 once for the whole order. The live builder, and ours, charge it once
+  for each board. For a U in two 4M boards that is £831.45 or £836.90.
+- **Blade.** The calculator says two 2,000mm worktops come from one 4,000mm board. The saw takes 4mm, so ours says no,
+  and so does the live builder.
+
+Ours also joins worktops longer than 4M, which the calculator will not price.
 
 ## How to compare a tool
 

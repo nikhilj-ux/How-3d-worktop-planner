@@ -5,7 +5,7 @@ import { mm, pounds, sizeName, type Board } from "@/lib/catalogue";
 import { offcutsOf, pickedBoard, stuffOf, topName, withBoard, type Design } from "@/lib/design";
 import type { Top } from "@/lib/layout";
 import { fit } from "@/lib/offcuts";
-import { cutsOf, planOf, stock } from "@/lib/pricing";
+import { cutsOf, planOf, sharedWith, stock } from "@/lib/pricing";
 import { useStore } from "@/store";
 
 const nameOf = (b: Board) => `${sizeName(b.length, b.width, b.thickness)}, ${pounds(b.price)}`;
@@ -43,18 +43,24 @@ export function CutFrom({ d, t }: { d: Design; t: Top }) {
           </option>
         ))}
       </select>
+      {!fits && ours.share && <p className="mt-1 text-[13px] text-ink-2">Shared with {sharedWith(d, ours, t.id)}, so you pay for one board.</p>}
     </div>
   );
 }
 
 /** The board from above: the main cut, each kept offcut, and what is left over. */
-export function BoardMap({ d, t, className = "" }: { d: Design; t: Top; className?: string }) {
+export function BoardMap({ d, t, even, className = "" }: { d: Design; t: Top; /** Every worktop that shares the board looks the same, not just this one. */ even?: boolean; className?: string }) {
   const id = useId();
   const plan = planOf(d, t);
-  const cuts = cutsOf(plan, t);
+  // Worktops that share a board are drawn together, with the one it is counted with in the corner.
+  const share = plan.ok ? plan.share : undefined;
+  const first = share?.tops[0];
+  const cuts = share ? [{ board: plan.ok ? plan.pieces[0].board : first!, main: first! }] : cutsOf(plan, t);
   if (!cuts.length || (plan.ok && plan.pieces.every((p) => !p.cuts))) return null;
-  const kept = offcutsOf(d, t.id);
-  const asIs = !!d.features[t.id].cut?.keep && !kept.length;
+  const kept: { id: number; length: number; width: number }[] = share ? share.tops.slice(1).map((x, id) => ({ id, length: x.length, width: x.width })) : offcutsOf(d, t.id);
+  const asIs = !!d.features[share ? first!.id : t.id].cut?.keep && (!!share || !kept.length);
+  const nameAt = (i: number) => (share ? topName(d, share.tops[i + 1].id) : `Offcut ${i + 1}`);
+  const mine = (i: number) => even || share?.tops[i].id === t.id;
   const { spots } = fit(cuts, kept);
   const GAP = 160;
   const wide = Math.max(...cuts.map((c) => c.board.length));
@@ -62,8 +68,8 @@ export function BoardMap({ d, t, className = "" }: { d: Design; t: Top; classNam
   const high = tops[tops.length - 1] + cuts[cuts.length - 1].board.width;
   // Letters the same size on screen whatever the board.
   const u = Math.max(wide, high * 1.6) / 340;
-  const main = topName(d, t.id);
-  const label = `${cuts.map((c) => `${main} is ${mm(c.main.length)} × ${mm(c.main.width)}mm, cut from a ${mm(c.board.length)} × ${mm(c.board.width)}mm board`).join(". ")}.${spots?.length ? ` ${spots.length} ${spots.length === 1 ? "offcut comes" : "offcuts come"} from what is left.` : ""}`;
+  const main = topName(d, share ? first!.id : t.id);
+  const label = `${cuts.map((c) => `${main} is ${mm(c.main.length)} × ${mm(c.main.width)}mm, cut from a ${mm(c.board.length)} × ${mm(c.board.width)}mm board`).join(". ")}.${share ? ` ${sharedWith(d, plan, first!.id)} ${share.tops.length > 2 ? "come" : "comes"} from the same board.` : spots?.length ? ` ${spots.length} ${spots.length === 1 ? "offcut comes" : "offcuts come"} from what is left.` : ""}`;
   const text = (x: number, y: number, w: number, h: number, s: string, color: string, weight = 600) =>
     s.length * 6.4 * u < w && 13 * u < h ? (
       <text x={x + w / 2} y={y + h / 2} dy="0.36em" fontSize={11 * u} fontWeight={weight} textAnchor="middle" fill={color}>
@@ -81,20 +87,20 @@ export function BoardMap({ d, t, className = "" }: { d: Design; t: Top; classNam
       {cuts.map((c, i) => (
         <g key={i} transform={`translate(0 ${tops[i]})`}>
           <rect width={c.board.length} height={c.board.width} fill={asIs ? "#f7ecdd" : `url(#${id})`} stroke="#6c757d" strokeWidth={u} strokeDasharray={`${4 * u} ${3 * u}`} />
-          <rect width={c.main.length} height={c.main.width} fill="#d9b98c" {...line} />
-          {text(0, 0, c.main.length, c.main.width, `${mm(c.main.length)} × ${mm(c.main.width)}`, "#212529")}
-          {asIs && text(c.main.length, 0, c.board.length - c.main.length, c.board.width, "Offcut", "#495057", 500)}
-          {asIs && text(0, c.main.width, c.main.length, c.board.width - c.main.width, "Offcut", "#495057", 500)}
+          <rect width={c.main.length} height={c.main.width} fill={!share || mine(0) ? "#d9b98c" : "#e6f1ec"} {...line} />
+          {text(0, 0, c.main.length, c.main.width, share ? main : `${mm(c.main.length)} × ${mm(c.main.width)}`, "#212529")}
+          {asIs && !share && text(c.main.length, 0, c.board.length - c.main.length, c.board.width, "Offcut", "#495057", 500)}
+          {asIs && !share && text(0, c.main.width, c.main.length, c.board.width - c.main.width, "Offcut", "#495057", 500)}
           {spots
             ?.filter((s) => s.board === i)
             .map((s) => {
               const at = kept.findIndex((o) => o.id === s.id);
               const o = kept[at];
-              const long = `Offcut ${at + 1}`;
+              const long = nameAt(at);
               return (
                 <g key={s.id}>
-                  <rect x={s.x} y={s.y} width={o.length} height={o.width} fill="#e6f1ec" {...line} />
-                  {text(s.x, s.y, o.length, o.width, long, "#093b32") ?? text(s.x, s.y, o.length, o.width, String(at + 1), "#093b32")}
+                  <rect x={s.x} y={s.y} width={o.length} height={o.width} fill={share && mine(at + 1) ? "#d9b98c" : "#e6f1ec"} {...line} />
+                  {text(s.x, s.y, o.length, o.width, long, "#093b32") ?? text(s.x, s.y, o.length, o.width, share ? share.tops[at + 1].id : String(at + 1), "#093b32")}
                 </g>
               );
             })}

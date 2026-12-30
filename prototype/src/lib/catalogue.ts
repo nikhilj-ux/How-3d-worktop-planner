@@ -67,7 +67,7 @@ export const USUAL_DEPTH: Record<Kind, { wall: number; island: number }> = {
 
 export const CHECKED_ON = new Date(`${data.checked}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-/** Read from the live builder on 29 Dec 2026. */
+/** The live builder's own price list, checked line by line on 30 Dec 2026. */
 export const FEES = {
   /** The first cut on each worktop, then every further cut on the same one. */
   firstCut: 1795,
@@ -77,12 +77,12 @@ export const FEES = {
   bevelPerMetre: 1200,
   oil: { 3: 2520, 5: 3600 },
   oilWas: { 3: 2800, 5: 4000 },
-  /** By the width of the board. Its length and thickness do not change it. */
+  /** By the width after cutting, widest first: each price starts at its width. */
   bars: [
-    { upTo: 620, 1: 4000, 2: 6500, 3: 7600 },
-    { upTo: 720, 1: 4500, 2: 6800, 3: 7800 },
-    { upTo: 960, 1: 5500, 2: 7500, 3: 9500 },
-    { upTo: Infinity, 1: 6500, 2: 9500, 3: 11500 },
+    { from: 1240, 1: 6500, 2: 9500, 3: 11500 },
+    { from: 930, 1: 5500, 2: 7500, 3: 9500 },
+    { from: 720, 1: 4500, 2: 6800, 3: 7800 },
+    { from: 0, 1: 4000, 2: 6500, 3: 7600 },
   ],
   ellipseEnd: 5950,
   radiusCorner: 2500,

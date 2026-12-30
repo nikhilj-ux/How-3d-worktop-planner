@@ -57,8 +57,9 @@ function useSurfaceDrag(height: number, start: () => void, move: (x: number, z: 
   return down;
 }
 
-const cursor = (c: string) => () => {
-  document.body.style.cursor = c;
+/** Four arrows over anything that can be moved, in place of the hand that turns the view. */
+const overThing = (on: boolean) => () => {
+  for (const name of ["--over", "--held"]) document.body.style[on ? "setProperty" : "removeProperty"](name, "move");
 };
 
 interface Thing {
@@ -94,14 +95,14 @@ function Handle({ top, y, thing }: { top: Top; y: number; thing: Thing }) {
       if (left !== thing.left || back !== thing.back) set((d) => thing.put(d, left, back));
     },
   );
-  useEffect(() => cursor(""), []);
+  useEffect(() => overThing(false), []);
   const w = Math.max(thing.w, 240);
   const d = Math.max(thing.d, 240);
   const sideways = Math.abs(top.u.x) > 0.5;
   const p = point(top, thing.left + thing.dx, top.depth - thing.back - thing.dy, y + 0.02);
   return (
     <>
-      <mesh position={p} onPointerDown={down} onPointerOver={cursor("grab")} onPointerOut={cursor("")}>
+      <mesh position={p} onPointerDown={down} onPointerOver={overThing(true)} onPointerOut={overThing(false)}>
         <boxGeometry args={[(sideways ? w : d) * M, 0.04, (sideways ? d : w) * M]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
@@ -197,10 +198,10 @@ export function IslandHandle({ design, layout }: { design: Design; layout: Layou
         return !next || (next.x === now.x && next.z === now.z) ? d : { ...d, islandAt: next };
       }),
   );
-  useEffect(() => cursor(""), []);
+  useEffect(() => overThing(false), []);
   if (!top) return null;
   return (
-    <mesh position={point(top, top.length / 2, top.depth / 2, y + 0.01)} onPointerDown={down} onPointerOver={cursor("grab")} onPointerOut={cursor("")}>
+    <mesh position={point(top, top.length / 2, top.depth / 2, y + 0.01)} onPointerDown={down} onPointerOver={overThing(true)} onPointerOut={overThing(false)}>
       <boxGeometry args={[top.length * M, 0.02, top.depth * M]} />
       <meshBasicMaterial transparent opacity={0} depthWrite={false} />
     </mesh>

@@ -12,13 +12,15 @@ Cut to size.** The user's words: focus only on functionality, because a lot that
   prices, but their behaviour has not been compared.
 
 **Where it stands:** Cut to size is built on the branch **`feature/cut-to-size`**, not on `main`. The user is testing it.
-**Do not merge it until they say so.** Its test link is
-https://feature-cut-to-size-how-3d-worktop-planner.nikhil-j-df3.workers.dev/, updated by every push to the branch. Then compare the next tool, Edge profile, with live.
+They found no
+bugs in Cut to size on 30 December 2026. **Do not merge it until they say so.** Its test link is
+https://feature-cut-to-size-how-3d-worktop-planner.nikhil-j-df3.workers.dev/, updated by every push to the branch. Next, they want **upstands and splashbacks** made accurate, before comparing the other tools.
 
 **How offcuts work in the code:** `offcutDesign()` turns one offcut into a design of its own, a single worktop. So every
 rule, price, panel, drawing and 3D view works on it without knowing. In the store, `workOn(s)` is the piece being worked
 on, `workTop(s)` the worktop in it, and `edit()` changes it. Use those in panels and in the 3D, not `s.design` and
 `s.set`. What fits on a board is in `lib/offcuts.ts`.
+One board for several worktops is `shares()` in `lib/pricing.ts`, and `planOf` uses it.
 
 ## Where things are
 
@@ -33,8 +35,8 @@ on, `workTop(s)` the worktop in it, and `edit()` changes it. Use those in panels
 
 - Start, layout, material, measurements, features and review, for five kitchen shapes with an island, or one worktop
 - 51 worktops, mixing two in one kitchen, and all 13 tools with live's fields and prices
-- 3D, Plan, Close-up and the cutting drawing. T-bars, joints and edge profiles are drawn on the worktop
-- Undo, saving in the browser, and a link to share. 154 tests, and 181 on the branch
+- 3D, Plan and the cutting drawing. T-bars, joints and edge profiles are drawn on the worktop
+- Undo, saving in the browser, and a link to share. 154 tests, and 191 on the branch
 
 Not real yet: the basket, quotes, and live prices and stock. Prices are a copy from 29 December 2026.
 
@@ -62,6 +64,9 @@ A worktop's material is read with `stuffOf(d, id)`, never from `d.product` or `d
 - Keep these notes and the GitHub issues up to date, and push when a piece is finished and tested.
 
 ## Before pushing
+
+`python3 scripts/check_live.py` in `prototype/` compares every price, size and sink with the live builder. Run it when
+prices may have changed, then `scripts/read_shop.py` to copy the new ones.
 
 Run the tests, lint and build in `prototype/`, and check the screens at desktop and phone width. This Mac has 8 GB of
 memory, so do not run many heavy jobs at once. Editing `store.ts` reloads the page and can lose a design the user has

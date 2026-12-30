@@ -6,7 +6,7 @@ import { mm, productOf, sizeName, worktopName } from "@/lib/catalogue";
 import { offcutDesign, offcutsOf, pieceKey, plain, stuffOf, topName, type Design } from "@/lib/design";
 import { drawing, FONT, sheet, type Drawing, type P, type Rect } from "@/lib/drawing";
 import { layout, type Top } from "@/lib/layout";
-import { allWhole, offcutName, planOf, wholeBoards } from "@/lib/pricing";
+import { allWhole, offcutName, planOf, sharedWith, wholeBoards } from "@/lib/pricing";
 import { pointAt, useStore } from "@/store";
 import { BoardMap } from "./steps/CutFrom";
 import { Icon } from "./ui";
@@ -195,6 +195,7 @@ export function CuttingDrawing() {
                     <BoardMap d={d} t={t} className="max-w-56" />
                     <figcaption className="min-w-40 flex-1 text-[13px] text-ink-2">
                       Cut from {plan.pieces.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ")}
+                      {plan.share && `, together with ${sharedWith(d, plan, t.id)}`}
                       {offcutsOf(d, t.id).length > 0 && ". The workshop may lay the offcuts out another way."}
                     </figcaption>
                   </figure>

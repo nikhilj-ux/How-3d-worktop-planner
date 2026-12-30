@@ -35,6 +35,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
               <h2 className="text-base font-semibold">
                 {g.title}
                 {mixed && g.worktop && g.offcut === undefined && <span className="block text-sm font-normal">{g.worktop}</span>}
+                {g.from && <span className="block text-sm font-normal text-ink-2">{g.from}</span>}
                 {g.size && <span className="block text-sm font-normal text-ink-2">
                     {g.offcut === undefined ? "Main cut" : "Additional cut"}: {g.size}
                   </span>}

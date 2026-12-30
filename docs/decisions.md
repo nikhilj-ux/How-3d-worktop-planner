@@ -38,12 +38,16 @@ the few places the prototype differs. Features belong to one worktop at a time, 
 
 ## Sizes
 
-- Customers type wall measurements **or** pick a stock size.
+- Customers pick a stock size **or** type wall measurements. Stock sizes are the first tab, and the one that shows
+  (30 December 2026).
 - Thickness is chosen on the measurements screen, for both routes, not with the material. It is the same
   for every worktop that shares a material.
 - We tell them when a slightly smaller size saves money, and what offcut they will get.
 - **The board** (30 December 2026): if they picked a board, we keep it, even when a cheaper one would do. If they typed
   sizes, we choose the cheapest, show which it is, and let them change it.
+- **Sharing a board** (30 December 2026): when we choose, worktops of the same material come from one board if that costs
+  less, as in the cut-list calculator. The screen says which, and what it saves. Picking a board for a worktop, or
+  keeping offcuts from it in a custom size, gives it a board of its own.
 - Longer than one board: offer a joint, or shortening it to one piece.
 - **Offcuts** (30 December 2026), the same as live, **for kitchen layouts and for "Just one worktop"**:
   - *As it is*: free. They get what is left, with no features on it.
@@ -53,6 +57,13 @@ the few places the prototype differs. Features belong to one worktop at a time, 
 
 - Sinks House of Worktops sells get accurate models. "I have my own" resizes a general model.
 - Taps and hobs are general models. Customers can set the length and width of the hob cut.
+
+## The 3D view
+
+- Two views: 3D and Plan. Close-up is no longer a button (30 December 2026). Opening a sink, an edge or a hole still
+  moves the 3D view in close by itself.
+- An open hand over the view, a closed hand while dragging it, and four arrows over anything that can be moved. In 3D
+  a drag turns the view and a right-drag slides it. In Plan a drag slides it.
 
 ## The options panel
 
@@ -74,7 +85,7 @@ Agreed on 29 December 2026, after white worktops got lost on the cream floor.
 
 - The review screen has Add to basket, Save and share, and Get a quote.
 - The review screen opens on the **cutting drawing**, as live's summary does: one flat, to-scale drawing per worktop.
-  3D, Plan and Close-up are one tap away. It is drawn from the same numbers as the 3D and the price.
+  3D and Plan are one tap away. It is drawn from the same numbers as the 3D and the price.
   - Sizes sit outside the worktop, measured from the left and the back, the way customers type them.
   - Numbers on the drawing match the priced list. Picking one highlights the other.
   - Solid lines are cuts, dashed lines are on the underside, red is a size the customer still has to confirm. A size

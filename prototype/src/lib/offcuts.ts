@@ -64,13 +64,13 @@ const starts = (c: Cut, board: number): Box[][] => {
  * Finds a place for every offcut, sawing straight across a piece each time, as a panel saw does. The grain always runs
  * along the length, so nothing is turned round. Null when they do not all fit.
  */
-function pack(cuts: Cut[], want: OffcutPiece[]): Spot[] | null {
+function pack(cuts: Cut[], want: OffcutPiece[]): { spots: Spot[]; rest: Box[] } | null {
   // The biggest first finds a way sooner.
   const todo = [...want].sort((a, b) => b.length * b.width - a.length * a.width);
   let tries = 20000;
   const seen = new Set<string>();
-  const go = (free: Box[], n: number): Spot[] | null => {
-    if (n === todo.length) return [];
+  const go = (free: Box[], n: number): { spots: Spot[]; rest: Box[] } | null => {
+    if (n === todo.length) return { spots: [], rest: free };
     if (tries-- <= 0) return null;
     const key = n + free.map((b) => `${b.board},${b.x},${b.y},${b.w},${b.h}`).sort().join(";");
     if (seen.has(key)) return null;
@@ -88,7 +88,7 @@ function pack(cuts: Cut[], want: OffcutPiece[]): Spot[] | null {
       ];
       for (const way of ways) {
         const found = go([...rest, ...way.filter((x) => x.w > 0 && x.h > 0)], n + 1);
-        if (found) return [{ id: o.id, board: b.board, x: b.x, y: b.y }, ...found];
+        if (found) return { spots: [{ id: o.id, board: b.board, x: b.x, y: b.y }, ...found.spots], rest: found.rest };
       }
     }
     return null;
@@ -109,6 +109,8 @@ export interface Fit {
   bad: { at: number; alone: boolean } | null;
   /** Whether one more could be cut. */
   more: boolean;
+  /** What is left over after all of them, biggest first. */
+  rest: Size[];
 }
 const done = new Map<string, Fit>();
 
@@ -118,7 +120,8 @@ export function fit(cuts: Cut[], all: OffcutPiece[]): Fit {
   const known = done.get(key);
   if (known) return known;
   const real = all.filter((o) => o.length >= OFFCUT_MIN && o.width >= OFFCUT_MIN);
-  const spots = pack(cuts, real);
+  const packed = pack(cuts, real);
+  const spots = packed?.spots ?? null;
   let bad: Fit["bad"] = null;
   if (!spots)
     for (let n = 1; n <= real.length && !bad; n++) {
@@ -127,7 +130,11 @@ export function fit(cuts: Cut[], all: OffcutPiece[]): Fit {
       if (alone || !pack(cuts, real.slice(0, n))) bad = { at: all.indexOf(o), alone };
     }
   const more = !!spots && !!pack(cuts, [...real, { id: -1, length: OFFCUT_MIN, width: OFFCUT_MIN }]);
-  const out = { spots, bad, more };
+  const rest = (packed?.rest ?? [])
+    .filter((b) => b.w >= OFFCUT_MIN && b.h >= OFFCUT_MIN)
+    .map((b) => ({ length: b.w, width: b.h }))
+    .sort((a, b) => b.length * b.width - a.length * a.width);
+  const out = { spots, bad, more, rest };
   if (done.size > 300) done.clear();
   done.set(key, out);
   return out;

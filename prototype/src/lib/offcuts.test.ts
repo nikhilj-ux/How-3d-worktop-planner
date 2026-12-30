@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { FEES, productOf } from "./catalogue";
 import { newDesign, noFeatures, offcutDesign, offcutsOf, pickedBoard, readDesign, singleDesign, slim, withBoard, withFeature, withOffcut, withoutCut, withProduct, withShape, withThickness, type Design, type Features, type OffcutPiece } from "./design";
 import { boxOfDot, boxOfLabel, drawing, hits, sheet } from "./drawing";
+import { SERIES } from "./features";
 import { layout } from "./layout";
 import { asTheyAre, firstOffcut, fit, mostLeft, type Cut } from "./offcuts";
 import { outline } from "./outline";
@@ -63,6 +65,9 @@ describe("the board stays the one that was picked", () => {
     const d = cutTo(1500, 620);
     expect(barPrice(1, topOf(d, "A")!)).toBe(4000);
     expect(barPrice(1, topOf(cutTo(1500, 1240), "A")!)).toBe(6500);
+    // Live's own steps: each price starts at its width, so 719mm is still the first.
+    const at = (w: number) => ([1, 2, 3] as const).map((n) => barPrice(n, topOf(cutTo(1500, w), "A")!) / 100);
+    expect([621, 719, 720, 929, 930, 1239, 1240].map(at)).toEqual([[40, 65, 76], [40, 65, 76], [45, 68, 78], [45, 68, 78], [55, 75, 95], [55, 75, 95], [65, 95, 115]]);
   });
 });
 
@@ -258,4 +263,32 @@ it("draws every offcut without labels on top of each other, tall, wide or tiny",
         for (const { what, r } of all) expect(r.x >= 0 && r.y >= 0 && r.x + r.w <= s.w && r.y + r.h <= s.h, `${name}: ${what} is off the sheet`).toBe(true);
         expect(s.h).toBeLessThan(width * 0.8 + 260);
       }
+});
+
+describe("the same limits as live, read from its own rules on 30 December 2026", () => {
+  const hole = (id: number, left: number, dia = 60) => ({ id, left, back: 300, dia, later: false });
+  const holes = (...items: ReturnType<typeof hole>[]) => titles(withFeature(singleDesign(), "A", "holes", { items, note }));
+  it("stops holes from running into each other", () => {
+    expect(holes(hole(1, 500), hole(2, 520))).toEqual(["Hole 1 and Hole 2: these two holes overlap, move them further apart"]);
+    expect(holes(hole(1, 500), hole(2, 560))).toEqual([]);
+  });
+  it("allows two angled cuts on one piece", () => {
+    const cuts = (n: number) => titles(withFeature(singleDesign(), "A", "angled", { items: Array.from({ length: n }, (_, i) => ({ id: i + 1, edge: "right" as const, corner: "back-right" as const, depth: 20, later: false })), note }));
+    expect(cuts(2)).toEqual([]);
+    expect(cuts(3)).toEqual(["Angled cut: only 2 cuts are allowed"]);
+  });
+  it("cuts each sink we sell with its own corners", () => {
+    const radius = (series: string, model: string, fit: string) => readDesign({ shape: "single", features: { A: { sink: { fit, series, model, left: 300, back: 100, radius: 15 } } } })!.features.A.sink!.radius;
+    expect([radius("undermount", "d400", "under"), radius("micro", "me400", "under"), radius("micro", "me500", "belfast")]).toEqual([50, 20, 15]);
+  });
+});
+
+it("charges what live's price list says", () => {
+  // Copied from the list inside the live builder on 30 December 2026, after its discounts.
+  expect(FEES).toMatchObject({ firstCut: 1795, nextCut: 1250, edgePerMetre: 950, bevelPerMetre: 1200, oil: { 3: 2520, 5: 3600 }, ellipseEnd: 5950, radiusCorner: 2500, hobCutout: 6500, sinkCutout: 6500, sinkTap: 1350, groove: 3150, hole: 1600, joint: { standard: 3700, cookie: 3000, combo: 5800 }, irregular: 4800, angled: 4500 });
+  expect(Object.values(SERIES).flatMap((x) => x.models.map((m) => [m.id, m.price / 100, m.radius]))).toEqual([
+    ["me400", 100, 20], ["me450", 110, 20], ["me500", 125, 15], ["d400", 80, 50], ["d450", 90, 50], ["d500", 100, 50],
+    ["ln1000-500-15-left", 130, null], ["ln1000-500-15-right", 130, null], ["ln1000-500-left", 120, null], ["ln1000-500-right", 120, null], ["ln860-500-left", 95, null], ["ln860-500-right", 95, null],
+  ]);
+  expect(productOf("ash-worktop").boards).toContainEqual({ length: 4000, width: 720, thickness: 40, price: 46800, was: 52000, inStock: true });
 });

@@ -32,11 +32,11 @@ import {
   type Spot,
   type TopId,
 } from "@/lib/design";
-import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, MODEL_RADIUS, modelOf, OIL_NAME, RADII, SERIES, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL, TOOLS } from "@/lib/features";
+import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, modelOf, MOST_ANGLES, OIL_NAME, RADII, SERIES, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL, TOOLS } from "@/lib/features";
 import { meets } from "@/lib/joints";
 import { allowance, topIds, type Top } from "@/lib/layout";
 import { firstOffcut, fit, mostLeft, OFFCUT_MIN } from "@/lib/offcuts";
-import { allWhole, barPrice, cutsOf, planOf, quote, upstandsFor, wholeBoards } from "@/lib/pricing";
+import { allWhole, barPrice, cutsOf, isExtra, planOf, quote, sharedWith, upstandsFor, wholeBoards } from "@/lib/pricing";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, least, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
 import { useStore, workOn, workTop } from "@/store";
 import { BoardMap, CutFrom } from "./CutFrom";
@@ -372,6 +372,7 @@ function CutPanel() {
   const plan = planOf(d, t);
   const cuts = cutsOf(plan, t);
   const available = plan.ok && plan.offcuts.length > 0;
+  const shared = sharedWith(d, plan, t.id);
   const pieces = f.keep ? (f.custom ?? []) : [];
   const custom = f.keep && !!f.custom;
   const min = least(d);
@@ -407,6 +408,11 @@ function CutPanel() {
       ))}
       {/* One worktop has its whole board drawn on the plan. A kitchen has no room for that. */}
       {d.shape !== "single" && !wrong.length && <BoardMap d={d} t={t} />}
+      {shared && !wrong.length && (
+        <Note>
+          {isExtra(plan, t.id) ? `This comes from the same board as ${shared}, so it only costs one more cut.` : `${shared} ${shared.includes(" and ") ? "come" : "comes"} from this board too, which costs less than a board each.`} To keep offcuts in a custom size, pick a board of its own under “Cut from”.
+        </Note>
+      )}
       {(available || custom) && !wrong.length && (
         <Group title="Offcut Available" side={plan.ok ? plan.offcuts.map((o) => `${mm(o.length)} × ${mm(o.width)}mm`).join(", ") : undefined}>
           <p>Do you want to receive the offcut?</p>
@@ -419,7 +425,7 @@ function CutPanel() {
               <p className="pt-2">How would you prefer to receive the offcut?</p>
               <div className="grid grid-cols-2 gap-2">
                 <RadioCard name={`${name}h`} on={!f.custom} onChange={() => patch({ custom: null })} title="As it is" detail="Receive as it is" />
-                <RadioCard name={`${name}h`} on={custom} onChange={start} title="Custom size" detail={<span className="text-ink">{pounds(FEES.nextCut)}/cut</span>} />
+                {!shared && <RadioCard name={`${name}h`} on={custom} onChange={start} title="Custom size" detail={<span className="text-ink">{pounds(FEES.nextCut)}/cut</span>} />}
               </div>
             </>
           )}
@@ -688,7 +694,7 @@ function SinkPanel() {
     patch(keep ? settle({ fit, w: model.w, d: model.d }) : { fit, series: null, model: null, w: 0, d: 0 });
   };
   const pickOwn = (own: boolean) =>
-    patch(own ? (f.fit ? settle({ own, fit: f.fit, series: null, model: null, w: OWN_SINK.w, d: OWN_SINK.d, radius: OWN_SINK.radius }) : { own }) : { own, series: null, model: null, w: 0, d: 0, radius: MODEL_RADIUS });
+    patch(own ? (f.fit ? settle({ own, fit: f.fit, series: null, model: null, w: OWN_SINK.w, d: OWN_SINK.d, radius: OWN_SINK.radius }) : { own }) : { own, series: null, model: null, w: 0, d: 0, radius: OWN_SINK.radius });
   const tap = f.tap;
   const setTap = (p: Partial<SinkTap>) => tap && patch({ tap: { ...tap, ...p } });
   const box = { ...f, back: belfast ? t.depth - f.d : f.back };
@@ -712,7 +718,7 @@ function SinkPanel() {
       {!f.own && f.fit && f.series && (
         <Group title="Which sink model suits your needs?">
           {SERIES[f.series].models.map((m) => (
-            <RadioCard key={m.id} name={`${name}m`} on={f.model === m.id} onChange={() => patch(settle({ fit: f.fit!, model: m.id, w: m.w, d: m.d, radius: MODEL_RADIUS }))} title={m.name} detail={`${m.w} × ${m.d} × ${m.h}mm`} side={pounds(m.price)} />
+            <RadioCard key={m.id} name={`${name}m`} on={f.model === m.id} onChange={() => patch(settle({ fit: f.fit!, model: m.id, w: m.w, d: m.d, radius: m.radius ?? OWN_SINK.radius }))} title={m.name} detail={`${m.w} × ${m.d} × ${m.h}mm`} side={pounds(m.price)} />
           ))}
         </Group>
       )}
@@ -744,7 +750,7 @@ function SinkPanel() {
                 {f.fit !== "over" && (f.own ? (
                   <Field label="Radius of the cut-out corner" value={f.radius} max={Math.floor(Math.min(f.w, f.d) / 2)} bad={bad("radius")} onChange={(radius) => patch({ radius })} hint={`Minimum ${SINK_RADIUS_MIN}mm`} />
                 ) : (
-                  <Field label="Radius of the cut-out corner" value={MODEL_RADIUS} off hint="Set by the selected sink" />
+                  <Field label="Radius of the cut-out corner" value={model?.radius ?? f.radius} off hint="Set by the selected sink" />
                 ))}
               </Fields>
               <p className="-mt-1 text-[13px] text-ink-2">Or drag the sink on the worktop.</p>
@@ -1016,9 +1022,9 @@ function AngledPanel() {
           <Mine wrong={wrong} id={a.id} />
         </Item>
       ))}
-      <More off={f.items.length >= MOST} onClick={() => patch({ items: [...f.items, newAngle(f.items)] })}>
-        Add another cut
-      </More>
+      {f.items.length < MOST_ANGLES && (
+        <More onClick={() => patch({ items: [...f.items, newAngle(f.items)] })}>Add another cut</More>
+      )}
     </Panel>
   );
 }

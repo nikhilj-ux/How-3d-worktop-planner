@@ -103,7 +103,6 @@ function SaveDialog({ onClose }: { onClose: () => void }) {
 const VIEWS: { id: View; label: string }[] = [
   { id: "3d", label: "3D" },
   { id: "plan", label: "Plan" },
-  { id: "close", label: "Close-up" },
 ];
 const float = "bg-white shadow-float";
 
@@ -135,6 +134,8 @@ function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
   const s = useStore();
   const [lost, setLost] = useState(false);
   const cutting = s.step === "review" && s.view === "cut";
+  // Opening a sink or an edge moves the 3D view in close by itself, so it has no button of its own.
+  const shown = s.view === "close" ? "3d" : s.view;
   const views = s.step === "review" ? [...VIEWS, { id: "cut" as const, label: small ? "Drawing" : "Cutting drawing" }] : VIEWS;
   if ((no3d || lost) && s.step === "review") return <CuttingDrawing />;
   if (no3d || lost)
@@ -155,7 +156,8 @@ function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
     );
   return (
     <>
-      <div className="absolute inset-0 touch-none">
+      {/* An open hand, and a closed one while dragging. Something that can be moved shows its own: see scene/Drag. */}
+      <div className="absolute inset-0 cursor-(--over,grab) touch-none active:cursor-(--held,grabbing)">
         <Scene onLost={() => setLost(true)} />
       </div>
       {/* Over the 3D rather than in its place, so going back to 3D is instant. */}
@@ -166,7 +168,7 @@ function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
       )}
       <div role="group" aria-label="View" className={`absolute top-3 left-1/2 z-10 flex -translate-x-1/2 rounded-lg p-1 md:top-6 ${float}`}>
         {views.map((v) => (
-          <button key={v.id} type="button" aria-pressed={s.view === v.id} onClick={() => s.look(v.id)} className={`h-9 rounded-md px-3 text-sm font-semibold whitespace-nowrap md:h-10 md:px-4 ${s.view === v.id ? "bg-brand text-white" : "text-ink-2 hover:text-ink"}`}>
+          <button key={v.id} type="button" aria-pressed={shown === v.id} onClick={() => s.look(v.id)} className={`h-9 rounded-md px-3 text-sm font-semibold whitespace-nowrap md:h-10 md:px-4 ${shown === v.id ? "bg-brand text-white" : "text-ink-2 hover:text-ink"}`}>
             {v.label}
           </button>
         ))}

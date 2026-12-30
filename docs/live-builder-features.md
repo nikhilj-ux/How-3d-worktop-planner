@@ -15,7 +15,7 @@ which hides the size and position boxes.
 | Cut to size | Length, Width. Then: receive the offcut? As it is, or custom sizes | 4mm blade loss, ±2mm | First cut on each worktop £17.95, then £12.50. Custom offcuts £12.50 each, even when trimmed both ways |
 | Edge profile | One of six profiles. Back, Face, Left, Right | | £9.50 per metre of each side |
 | Oiling | 3-Coat, or SmoothGuard 5X | | £25.20 or £36.00 per metre of length, whatever the width |
-| Steel reinforcement (T-bar) | 1, 2 or 3 brackets | | By the width after cutting. Up to 620mm: £40, £65, £76. 720mm: £45, £68, £78. 930mm: £55, £75, £95. 1240mm: £65, £95, £115 |
+| Steel reinforcement (T-bar) | 1, 2 or 3 brackets | | By the width after cutting. Under 720mm: £40, £65, £76. From 720mm: £45, £68, £78. From 930mm: £55, £75, £95. From 1240mm: £65, £95, £115 |
 | Ellipse ends | Left, Right. Later. Depth | 100mm to half the width. Not with a radius corner on the same end | £59.50 per end |
 | Radius corners | Back Left, Back Right, Face Left, Face Right. Later. Same radius or per corner: 20, 30, 40, 60, 70, 80, 100, 120, 140 or custom | 5mm to half the width | £25.00 per corner |
 | Hob cutout | Later. Position from the left, Position from the back, Length, Width | See below | £65.00 |
@@ -29,7 +29,8 @@ which hides the size and position boxes.
 
 - 100mm from the left and right ends, 50mm from the back and front. At least 50 × 50mm.
 - Overmount sinks have no corner radius box. Belfast sinks have no position from the back: it is worked
-  out from the sink's width. Your own sink's corner radius is 5mm or more. Collection sinks are set at 15mm.
+  out from the sink's width. Your own sink's corner radius is 5mm or more. Collection sinks set their own:
+  D400, D450 and D500 50mm, ME400 and ME450 20mm, ME500 15mm.
 - Addons: Tap Hole £13.50 (centred, or placed, 35mm is usual), Drainage Grooves Left and Right £31.50
   each, 350 or 400mm long, ending 100mm from the end of the worktop.
 - Collection: Micro (ME400 £100, ME450 £110, ME500 £125), Undermount (D400 £80, D450 £90, D500 £100),

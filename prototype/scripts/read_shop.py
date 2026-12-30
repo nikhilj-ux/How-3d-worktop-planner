@@ -71,7 +71,8 @@ grey-slate-laminate-worktop grey-slate-laminate-upstand
 trebbia-stone-laminate-worktop trebbia-stone-laminate-upstand
 black-sparkle-laminate black-sparkle-laminate-upstand"""
 KINDS = {"wood": WOOD, "compact": COMPACT, "surface": SURFACE, "laminate": LAMINATE}
-SIZE = re.compile(r"([\d.]+)M ?x ?(\d+)(?:mm)? ?x ?(\d+)mm")
+# One board is called "4M x 720 x 40", with no mm at the end.
+SIZE = re.compile(r"([\d.]+)M ?x ?(\d+)(?:mm)? ?x ?(\d+)(?:mm|\b)")
 
 
 def page(slug):

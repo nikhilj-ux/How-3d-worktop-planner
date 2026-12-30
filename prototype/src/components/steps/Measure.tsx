@@ -3,11 +3,11 @@ import { useId, useState } from "react";
 import { Choice, Field, Fields, Heading, LinkButton, Note, Problem, RadioCard } from "@/components/ui";
 import { mm, pounds, productOf, sizeName, thicknesses, worktopName, type Board, type Product, type Thickness } from "@/lib/catalogue";
 import { apart, isMixed, offcutsOf, pickedBoard, stuffOf, topName, withBoard, withFeature, withThickness, type Design, type TopId } from "@/lib/design";
-import { allowance, layout, nameTogether, type Top } from "@/lib/layout";
-import { allWhole, bestSaving, planOf, quote, wholeBoards } from "@/lib/pricing";
+import { allowance, layout, nameTogether, topIds, type Top } from "@/lib/layout";
+import { allWhole, bestSaving, isExtra, planOf, quote, sharedWith, wholeBoards } from "@/lib/pricing";
 import { issues, least, needsJoin } from "@/lib/rules";
 import { useStore } from "@/store";
-import { CutFrom } from "./CutFrom";
+import { BoardMap, CutFrom } from "./CutFrom";
 
 function hint(t: Top, matches: boolean, shape: string, whole: boolean, kind: Product["kind"]) {
   if (whole) return `Fitted size ${mm(t.length)} × ${mm(t.depth)}mm.${matches ? "" : " Your fitter cuts it from a whole board."}`;
@@ -85,7 +85,8 @@ export function MeasureStep({ small }: { small: boolean }) {
   const whole = allWhole(d);
   const active = useStore((s) => s.top);
   const pickTop = useStore((s) => s.pickTop);
-  const [stockSize, setStockSize] = useState(d.shape === "single");
+  // Boards come first, as on live. Coming back to sizes that were typed shows them again.
+  const [stockSize, setStockSize] = useState(!d.sized || topIds(d).some((id) => pickedBoard(d, id)));
   const tops = layout(d).tops;
   const found = issues(d).filter((i) => i.step === "measure");
   const joins = needsJoin(d);
@@ -109,6 +110,8 @@ export function MeasureStep({ small }: { small: boolean }) {
     return !!p?.ok && p.pieces.every((x) => !x.cuts);
   };
   const matching = tops.filter((t) => isStock(t.id));
+  /** One for each board that makes more than one worktop. */
+  const sharing = tops.filter((t) => sharedWith(d, q.plans[t.id], t.id) && !isExtra(q.plans[t.id], t.id));
 
   const card = (t: Top) => {
     const wrong = found.filter((i) => i.top === t.id);
@@ -174,19 +177,16 @@ export function MeasureStep({ small }: { small: boolean }) {
       {(small || stockSize) && !single && (
         <Choice label="Which worktop?" value={active} onChange={pickTop} options={tops.map((t) => ({ value: t.id, label: topName(d, t.id) }))} />
       )}
-      {!small && (
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-fill p-1">
-          {[false, true].map((v) => (
-            <button key={String(v)} type="button" aria-pressed={stockSize === v} onClick={() => setStockSize(v)} className={`h-10 rounded-md text-sm font-semibold ${stockSize === v ? "bg-white shadow-sm" : "text-ink-2"}`}>
-              {v ? "Pick a stock size" : "Enter my measurements"}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-fill p-1">
+        {[true, false].map((v) => (
+          <button key={String(v)} type="button" aria-pressed={stockSize === v} onClick={() => setStockSize(v)} className={`h-10 rounded-md px-1 text-[13px] font-semibold min-[400px]:text-sm ${stockSize === v ? "bg-white shadow-sm" : "text-ink-2"}`}>
+            {v ? "Pick a stock size" : "Enter my measurements"}
+          </button>
+        ))}
+      </div>
       {!stockSize && !(small && isMixed(d)) && <ThicknessChips id="A" />}
       {!stockSize && isMixed(d) && <ThicknessChips id={small ? active : apart(d)!} />}
       {(small || stockSize ? tops.filter((t) => t.id === active) : tops).map(card)}
-      {small && <LinkButton onClick={() => setStockSize(!stockSize)}>{stockSize ? "Enter my measurements instead" : "Pick a stock size instead"}</LinkButton>}
       {saving && (
         <div className="rounded-lg bg-leaf-soft p-3.5">
           <div className="flex items-center justify-between gap-3">
@@ -195,11 +195,26 @@ export function MeasureStep({ small }: { small: boolean }) {
           </div>
           <p>
             {saving.from
-              ? `Cut ${saving.top === "I" ? "the island" : single ? "it" : topName(d, saving.top)} from a ${sizeName(saving.from.length, saving.from.width, saving.from.thickness)} board instead. It stays the same size.`
+              ? saving.shared
+                ? `Cut ${topName(d, saving.top)} from the same ${sizeName(saving.from.length, saving.from.width, saving.from.thickness)} board as ${saving.shared}. It stays the same size.`
+                : `Cut ${saving.top === "I" ? "the island" : single ? "it" : topName(d, saving.top)} from a ${sizeName(saving.from.length, saving.from.width, saving.from.thickness)} board instead. It stays the same size.`
               : `Make ${saving.top === "I" ? "the island" : single ? "it" : topName(d, saving.top)} ${mm(saving.length)} × ${mm(saving.depth)}mm to match a cheaper board.`}
           </p>
         </div>
       )}
+      {!found.length && !joins.length && sharing.map((t) => {
+        const p = q.plans[t.id]!;
+        if (!p.ok) return null;
+        const b = p.pieces[0].board;
+        return (
+          <Note key={t.id} icon="check">
+            <p>
+              {listNames(p.share!.tops.map((x) => topName(d, x.id)))} come from one {sizeName(b.length, b.width, b.thickness)} board. That saves {pounds(p.share!.saves)}.
+            </p>
+            <BoardMap d={d} t={t} even className="mt-2.5" />
+          </Note>
+        );
+      })}
       {!whole && !found.length && !joins.length && matching.length > 0 && (!small || matching.some((t) => t.id === active)) && (
         <Note icon="check">
           {small || single

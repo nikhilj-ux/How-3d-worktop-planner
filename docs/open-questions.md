@@ -27,6 +27,11 @@ Found while adding the other worktops, and not yet GitHub issues:
   dowels. The workshop should confirm the numbers, sizes and spacing, above all for worktops deeper than 650mm.
 - **Edge profile sizes.** We take a "12mm chamfer" as 12mm along the top and 12mm down the side, and R3 and R6 as true
   radii. The workshop should confirm, ideally with one photo of each finished edge.
+- **The cutting charge.** The calculator charges the first cut once for an order, the live builder once for each board.
+  Which is right? We follow the live builder.
+- **A sink and a hob.** Live's rules say 100mm apart, but its screens allow less, right up to the summary. Ours keeps
+  50mm, from the calculator. Which is right?
+- **Bella Bianche Compact, Lightly Textured, 4.2M.** The shop says 1250mm wide, the live builder 1240mm. We use the shop's.
 - **Undermount sinks in laminate.** The builder lets a customer place one as a guide. Should it?
 
 ## Still to build

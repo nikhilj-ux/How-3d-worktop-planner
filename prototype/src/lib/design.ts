@@ -387,7 +387,7 @@ function readFeatures(raw: unknown): Features {
       fit,
       series,
       model: model?.id ?? null,
-      radius: num(sink.radius, 0, 500, 15),
+      radius: model ? (model.radius ?? 15) : num(sink.radius, 0, 500, 15),
       tap: tap && { center: tap.center === true, later: later(tap), left: size(tap.left), back: size(tap.back), dia: size(tap.dia, 35) },
       grooveRight: groove(sink.grooveRight),
       grooveLeft: groove(sink.grooveLeft),

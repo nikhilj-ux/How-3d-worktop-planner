@@ -2,7 +2,7 @@ import { FEES, productOf, sizeName, worktopName, type Board, type Upstand } from
 import { offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, withBoard, type Design, type FeatureId, type Stuff, type TopId } from "./design";
 import { CORNER_NAME, CORNERS, EDGE, FIT_NAME, JOINT_NAME, modelOf, OIL_NAME, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL } from "./features";
 import { allowance, layout, type Top } from "./layout";
-import { asTheyAre, type Cut } from "./offcuts";
+import { asTheyAre, fit, type Cut } from "./offcuts";
 
 const MIN_PIECE = 300;
 
@@ -16,8 +16,14 @@ export interface Offcut {
   length: number;
   width: number;
 }
+/** Worktops that come from one board, because that costs less than a board each. The first is cut from the corner of it. */
+export interface Share {
+  tops: { id: TopId; length: number; width: number }[];
+  /** Against a board each. */
+  saves: number;
+}
 export type TopPlan =
-  | { ok: true; pieces: Piece[]; boards: number; offcuts: Offcut[] }
+  | { ok: true; pieces: Piece[]; boards: number; offcuts: Offcut[]; /** Set when one board makes several worktops. */ share?: Share }
   | { ok: false; why: "too-long" | "too-deep"; longest: number; deepest: number };
 
 export const stock = (m: Stuff) => productOf(m.product).boards.filter((b) => b.inStock && b.thickness === m.thickness);
@@ -72,8 +78,94 @@ export const planOf = (d: Design, t: Top): TopPlan => {
   const m = stuffOf(d, t.id);
   // An offcut is cut already.
   if (d.offcut) return { ok: true, pieces: [{ length: t.length, board: { length: t.length, width: t.depth, thickness: m.thickness, price: 0, inStock: true }, cuts: 0 }], boards: 0, offcuts: [] };
-  return planTop(t.length, t.depth, m, pickedBoard(d, t.id));
+  return shares(d).get(t.id) ?? planTop(t.length, t.depth, m, pickedBoard(d, t.id));
 };
+
+// ---------- one board for several worktops, as the cut-list calculator works it out ----------
+
+/** What cutting costs on live: £17.95 for the first cut on a board, then £12.50 for each one after. */
+const cutCost = (cuts: number) => (cuts ? FEES.firstCut + (cuts - 1) * FEES.nextCut : 0);
+type Want = { length: number; width: number };
+interface Bundle {
+  board: Board;
+  /** Which piece is cut from the corner. */
+  main: number;
+  cost: number;
+}
+const bundles = new Map<string, Bundle | null>();
+
+/** The cheapest single board that makes all of these, when it costs less than `most`. */
+function bundle(m: Stuff, want: Want[], most: number): Bundle | null {
+  const key = JSON.stringify([m, want.map((w) => [w.length, w.width]), most]);
+  const known = bundles.get(key);
+  if (known !== undefined) return known;
+  const whole = wholeBoards(m);
+  const area = want.reduce((a, w) => a + w.length * w.width, 0);
+  let best: Bundle | null = null;
+  for (const board of stock(m).sort((a, b) => a.price - b.price)) {
+    if (board.price >= (best?.cost ?? most)) break;
+    if (board.length * board.width < area) continue;
+    for (const [main, w] of want.entries()) {
+      if (w.length > board.length || w.width > board.width) continue;
+      // Live sells the others as extra cuts from the same board, £12.50 each.
+      const cost = board.price + (whole ? 0 : cutCost(cutsFor(board, w.length, w.width)) + (want.length - 1) * FEES.nextCut);
+      if (cost >= (best?.cost ?? most)) continue;
+      const others = want.flatMap((x, i) => (i === main ? [] : [{ id: i, ...x }]));
+      if (fit([{ board, main: w }], others).spots) best = { board, main, cost };
+    }
+  }
+  if (bundles.size > 2000) bundles.clear();
+  bundles.set(key, best);
+  return best;
+}
+
+const known = new WeakMap<Design, Map<TopId, TopPlan>>();
+/** Worktops that share a board. Only those where the choice of board was left to us, and no offcuts are being kept. */
+function shares(d: Design): Map<TopId, TopPlan> {
+  const done = known.get(d);
+  if (done) return done;
+  const out = new Map<TopId, TopPlan>();
+  known.set(d, out);
+  if (d.shape === "single") return out;
+  const free = layout(d).tops.flatMap((t) => {
+    const stuff = stuffOf(d, t.id);
+    if (pickedBoard(d, t.id) || offcutsOf(d, t.id).length) return [];
+    const own = planTop(t.length, t.depth, stuff);
+    if (!own.ok || own.pieces.length > 1) return [];
+    return [{ id: t.id, length: t.length, width: t.depth, stuff, alone: own.boards + (wholeBoards(stuff) ? 0 : cutCost(own.pieces[0].cuts)) }];
+  });
+  // Every group of two or more in the same material, and what one board for it saves.
+  const groups = Array.from({ length: 1 << free.length }, (_, bits) => ({ bits, all: free.filter((_, i) => bits & (1 << i)) }))
+    .filter(({ all }) => all.length > 1 && all.every((t) => t.stuff.product === all[0].stuff.product && t.stuff.thickness === all[0].stuff.thickness))
+    .flatMap(({ bits, all }) => {
+      const alone = all.reduce((a, t) => a + t.alone, 0);
+      const b = bundle(all[0].stuff, all, alone);
+      return b ? [{ bits, all, b, saves: alone - b.cost }] : [];
+    });
+  // At most four worktops, so there are at most two groups that do not share one.
+  let best: typeof groups = [];
+  const worth = (g: typeof groups) => g.reduce((a, x) => a + x.saves, 0);
+  groups.forEach((g, i) => {
+    for (const set of [[g], ...groups.slice(i + 1).filter((h) => !(h.bits & g.bits)).map((h) => [g, h])]) if (worth(set) > worth(best)) best = set;
+  });
+  for (const { all, b, saves } of best) {
+    const main = all[b.main];
+    const others = all.filter((t) => t !== main);
+    const share: Share = { tops: [main, ...others].map(({ id, length, width }) => ({ id, length, width })), saves };
+    const { rest } = fit([{ board: b.board, main }], all.flatMap((t, i) => (i === b.main ? [] : [{ id: i, length: t.length, width: t.width }])));
+    out.set(main.id, { ok: true, pieces: [{ length: main.length, board: b.board, cuts: cutsFor(b.board, main.length, main.width) }], boards: b.board.price, offcuts: rest, share });
+    for (const t of others) out.set(t.id, { ok: true, pieces: [{ length: t.length, board: b.board, cuts: 1 }], boards: 0, offcuts: [], share });
+  }
+  return out;
+}
+/** The other worktops from the same board, by name: "Worktop B" or "Worktops B and C". */
+export function sharedWith(d: Design, plan: TopPlan | undefined, id: TopId): string | null {
+  if (!plan?.ok || !plan.share) return null;
+  const names = plan.share.tops.filter((t) => t.id !== id).map((t) => topName(d, t.id));
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+}
+/** True when its board is already counted with another worktop. */
+export const isExtra = (plan: TopPlan | undefined, id: TopId) => !!plan?.ok && !!plan.share && plan.share.tops[0].id !== id;
 /** The boards of a plan, and what is cut from each first. */
 export const cutsOf = (plan: TopPlan, t: Top): Cut[] => (plan.ok ? plan.pieces.map((p) => ({ board: p.board, main: { length: p.length, width: t.depth } })) : []);
 /** True when every worktop is laminate, so we cut nothing. */
@@ -94,6 +186,8 @@ export interface Group {
   /** The boards, or cutting an offcut to size. Shown beside the title. */
   price: number | null;
   size?: string;
+  /** Instead of a size, when it comes from another worktop's board. */
+  from?: string;
   /** What it is made of. */
   worktop?: string;
   /** Laminate: whole boards, for a fitter to cut. */
@@ -122,7 +216,7 @@ export function upstandsFor(d: Design): { up: Upstand; count: number; worktop: s
 }
 
 /** T-bars cost more on a wider worktop. Live goes by the width after it is cut, not the board's. */
-export const barPrice = (brackets: 1 | 2 | 3, t: Top): number => FEES.bars.find((b) => t.depth <= b.upTo)![brackets];
+export const barPrice = (brackets: 1 | 2 | 3, t: Top): number => FEES.bars.find((b) => t.depth >= b.from)![brackets];
 
 /** What Cut to size adds in all, as its panel says on live: the cuts, the offcuts, and everything added to those. */
 export function cutTotal(d: Design, t: Top): number {
@@ -141,6 +235,7 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planOf(d, t
       if (guide) return null;
       const cuts = plan.ok ? plan.pieces.reduce((a, p) => a + p.cuts, 0) : 0;
       if (!plan.ok || !cuts) return null;
+      if (isExtra(plan, t.id)) return line(FEES.nextCut, `${t.length} × ${t.depth}mm | From the same board as ${topName(d, plan.share!.tops[0].id)}`, f.cut?.note);
       const kept = offcutsOf(d, t.id).length;
       // Offcuts in a custom size are priced as pieces of their own.
       const offcut = !f.cut?.keep ? "" : kept ? ` · Offcuts kept: ${kept}` : plan.offcuts.length ? " | Offcut: Receive as it is" : "";
@@ -273,8 +368,9 @@ export function quote(d: Design): Quote {
       title: topName(d, t.id),
       worktop: worktopName(productOf(stuff.product).name),
       whole,
-      price: plan.ok ? plan.boards : null,
-      size: plan.ok ? plan.pieces.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ") : undefined,
+      price: plan.ok && !isExtra(plan, t.id) ? plan.boards : null,
+      from: isExtra(plan, t.id) && plan.ok ? `Cut from the same board as ${topName(d, plan.share!.tops[0].id)}` : undefined,
+      size: plan.ok && !isExtra(plan, t.id) ? plan.pieces.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ") : undefined,
       lines,
     });
     for (const o of offcutsOf(d, t.id)) {
@@ -313,6 +409,8 @@ export interface Saving {
   design: Design;
   /** The same size, from this cheaper board. */
   from?: Board;
+  /** The worktops it would share that board with. */
+  shared?: string | null;
 }
 
 /** A slightly smaller worktop that matches a cheaper stock board. */
@@ -328,7 +426,7 @@ export function bestSaving(d: Design): Saving | null {
       const design = withBoard(d, t.id, null);
       const plan = planOf(design, t);
       const saves = now.total - quote(design).total;
-      if (plan.ok && plan.pieces.length === 1 && saves >= 1000 && (!best || saves > best.saves)) best = { top: t.id, saves, length: t.length, depth: t.depth, design, from: plan.pieces[0].board };
+      if (plan.ok && plan.pieces.length === 1 && saves >= 1000 && (!best || saves > best.saves)) best = { top: t.id, saves, length: t.length, depth: t.depth, design, from: plan.pieces[0].board, shared: sharedWith(d, plan, t.id) };
       continue;
     }
     for (const b of stock(stuffOf(d, t.id))) {
