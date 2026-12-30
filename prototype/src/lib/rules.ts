@@ -218,7 +218,7 @@ function shapeIssues(d: Design, top: Top): Issue[] {
     const { most, why } = along(f.ellipse.ends.length);
     if (!f.ellipse.later && most < ELLIPSE_MIN) out.push({ ...base, target: "ellipse", field: "depth", title: `Ellipse end: this piece is too small. The depth must be at least ${ELLIPSE_MIN}mm, and no more than ${why}` });
     else if (!f.ellipse.later && (f.ellipse.depth < ELLIPSE_MIN || f.ellipse.depth > most))
-      out.push({ ...base, target: "ellipse", field: "depth", title: `Ellipse end: depth must be between ${ELLIPSE_MIN}mm and ${most}mm (${why})` });
+      out.push({ ...base, target: "ellipse", field: "depth", title: `Ellipse end: depth must be ${most > ELLIPSE_MIN ? `between ${ELLIPSE_MIN}mm and ` : ""}${most}mm (${why})` });
   }
   if (f.radius && !f.radius.later)
     for (const c of f.radius.corners) {

@@ -8,17 +8,21 @@ Updated on 30 December 2026. Read this first in a new chat.
 Cut to size.** The user's words: focus only on functionality, because a lot that is on live is missing from ours.
 
 - No new looks, products or room work unless a feature needs it.
-- The list, the gaps and the order are in [Matching live](live-parity.md). Cut to size has been compared with live and
-  is ready to build. The other tools have the right fields and prices, but their behaviour has not been compared.
+- The list, the gaps and the order are in [Matching live](live-parity.md). The other tools have the right fields and
+  prices, but their behaviour has not been compared.
 
-**Start here:** agree the one open choice, which is what happens to a board the customer picked ("To decide with the
-user first" in that page). Then build Cut to size from the top of its list, for kitchen layouts **and** "Just one
-worktop".
+**Where it stands:** Cut to size is built on the branch **`feature/cut-to-size`**, not on `main`. The user is testing it.
+**Do not merge it until they say so.** Then compare the next tool, Edge profile, with live.
+
+**How offcuts work in the code:** `offcutDesign()` turns one offcut into a design of its own, a single worktop. So every
+rule, price, panel, drawing and 3D view works on it without knowing. In the store, `workOn(s)` is the piece being worked
+on, `workTop(s)` the worktop in it, and `edit()` changes it. Use those in panels and in the 3D, not `s.design` and
+`s.set`. What fits on a board is in `lib/offcuts.ts`.
 
 ## Where things are
 
 - Work in `~/Developer/How-3d-worktop-planner`. **Do not use the copy on the Desktop**: iCloud damaged it.
-- GitHub: `nikhilj-ux/How-3d-worktop-planner`, private. Everything is on `main`.
+- GitHub: `nikhilj-ux/How-3d-worktop-planner`, private. Everything else is on `main`.
 - Online: https://how-3d-worktop-planner.nikhil-j-df3.workers.dev/. **Every push to `main` goes live in a minute or
   two**, and the page is public. Build bigger changes on a branch, which gets its own preview. Settings are in the
   [README](../README.md).
@@ -29,7 +33,7 @@ worktop".
 - Start, layout, material, measurements, features and review, for five kitchen shapes with an island, or one worktop
 - 51 worktops, mixing two in one kitchen, and all 13 tools with live's fields and prices
 - 3D, Plan, Close-up and the cutting drawing. T-bars, joints and edge profiles are drawn on the worktop
-- Undo, saving in the browser, and a link to share. 154 tests
+- Undo, saving in the browser, and a link to share. 154 tests, and 181 on the branch
 
 Not real yet: the basket, quotes, and live prices and stock. Prices are a copy from 29 December 2026.
 

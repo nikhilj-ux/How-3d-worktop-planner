@@ -14,7 +14,7 @@ the behaviour was compared. Expect to find gaps in every row that says "Not comp
 
 | Order | Tool | Fields copied | Behaviour compared with live |
 | --- | --- | --- | --- |
-| 1 | Cut to size | Yes | **Yes, 30 December 2026. Gaps below** |
+| 1 | Cut to size | Yes | **Done, waiting for the user to test it** |
 | 2 | Edge profile | Yes | Look only, not every step |
 | 3 | Oiling | Yes | Not compared |
 | 4 | Steel reinforcement (T-bar) | Yes | Prices only |
@@ -60,39 +60,51 @@ Walked through on live on 30 December 2026: Prime Oak, 2M x 1240 x 40mm (£500.0
 9. The drawing keeps the whole board as a dashed outline, so what was cut away is clear.
 10. The tool list shows an "Added" tick, and a message says "Cut to size added".
 
-### What ours is missing
+### More of what live does
 
-Build these for **kitchen layouts and "Just one worktop"**, in this order.
+Read on 30 December 2026, second visit.
 
-- [ ] **Keep the board the customer picked.** Ours always works out the cheapest board again (`bestBoard` in
-      `lib/pricing.ts`), and a design has nowhere to store a board. Checked: a 2M x 1240 cut to 1500 x 620 quietly
-      becomes a 1.5M x 620 board at £190.00, with no cut and no offcut. Everything below depends on this.
-- [ ] **Custom offcuts become pieces** with their own tab, drawing, price list and features. Ours only stores a length
-      and width (`OffcutPiece` in `lib/design.ts`). Features are kept by worktop A, B, C or I, so offcuts need their
-      own ids.
-- [ ] **Check that offcuts fit together** on what is left, allowing 4mm for each cut. Ours checks nothing: it accepted
-      two of 1900 x 1200mm from a 1500 x 930mm board. Use live's messages.
-- [ ] The note with the limits, "No material is left…", and the lock on the main size.
-- [ ] New offcuts start at 0 x 0 on live. Ours start at 20 x 20, and stop at six.
-- [ ] Show the pieces in 3D, in the cutting drawing and in the summary, each with its own features.
-- [ ] Offcuts under 100mm are never offered by ours. Find out live's limit.
-- [ ] Shared links and saved designs must still open, with the board and the pieces in them.
-- [ ] Our smallest worktop is 300 x 200mm and live's is 20 x 20mm. This was on purpose for kitchens. Ask if "Just one
-      worktop" should follow live.
+- A leftover is offered from 20mm: cutting 2000 to 1976mm offers one, 1977mm does not.
+- Bigger than the board: "Cut to size: length (2500mm) exceeds the stock board's length (2000mm)".
+- Under 20mm offcuts: "Offcut 1: length and width must be at least 20mm".
+- They fit one by one but not together: "Offcut 2: doesn't fit in the material left after the main cut and the earlier
+  kept offcuts. Make it smaller, remove it, or decline an earlier offcut".
+- No more than ten: "You can keep up to 10 offcuts from one board."
+- Offcuts are never turned round to fit. The grain runs along the length.
+- **A cut that would spoil a feature already on the worktop is stopped**, with that feature's own message.
+- The same goes for shrinking an offcut that has a feature: "Offcut 1: Hob cutout: move it left or reduce its length…".
+- Removing an offcut removes its features, without asking. The rest are renumbered and keep theirs. So does choosing
+  "As it is" or "No", and deleting Cut to size, which goes back to the whole board.
+- An offcut's errors are the same as a worktop's. Its button says "Add to Offcut".
+- T-bars are priced by the width **after** cutting: £40 for 620mm cut from a 1240mm board.
+- The summary lists each offcut as "Additional cut", then its features, and gives each one its own drawing.
 
-### To decide with the user first
+### Built, on the branch `feature/cut-to-size`
 
-A kitchen layout starts from wall sizes, and there we choose the cheapest board for them. Suggested rule: **if they
-picked a board, keep it. If they typed sizes, we choose, show which board it is, and let them change it.** "Save £…" can
-still suggest a cheaper one.
+All of the above, for kitchen layouts and "Just one worktop". The user's own order on live, a 3M board with two offcuts
+and five features on them, comes to the same £1,317.05. It is one of the tests in `lib/offcuts.test.ts`.
+
+- [x] Keep the board the customer picked. Typing a size asks us to choose again. "Cut from" shows the board and changes it
+- [x] Custom offcuts are pieces with their own tab, 3D view, prices, drawing and features
+- [x] Offcuts are checked for fit, with live's messages, limits, ten at most and the locked size
+- [x] The rest of the board shows dashed, with the offcuts drawn on it
+- [x] A cut that would spoil a feature is stopped
+- [x] Links made before this still open
+- [x] "Just one worktop" can be cut down to 20mm, as on live. Kitchens keep 300 x 200mm
+
+**Different from live, on purpose**
+
+- Live says "or up to 0mm wide at full length" when there is no strip. We leave that half out.
+- Live allows a 600mm curve on both ends of a 150mm offcut. Ours stops curves and corners that would run past each other.
+- Live shows "Cut to Size £98.95" with the offcuts' features inside. Our list always shows each line at its own price.
+  The panel's "Adds to your total" includes everything, as live's does.
+- Under each offcut, the panel says how many features go with it if it is removed.
+- "Save £…" can suggest a cheaper board for the same size. Not while offcuts are being kept.
+- In a kitchen, the cut cannot be deleted, because the size comes from the wall.
 
 ### Not looked at yet on live
 
-- What happens to features already on a worktop, or on an offcut, when the cut is changed or deleted
-- A cut in one direction only, and turning an offcut round
-- The summary with custom offcuts and their features
-- Cut to size on compact laminate and solid surface
-- Cut to size on a phone
+- Cut to size on compact laminate and solid surface, and on a phone
 
 ## Several worktops, names and saving
 

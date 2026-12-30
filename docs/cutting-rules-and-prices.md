@@ -16,10 +16,12 @@ The code is in `prototype/src/lib/rules.ts`, `pricing.ts` and `catalogue.ts`. Ch
 
 Example: a 3,005mm wall gives 3,000mm. A 2,405mm wall that meets a 620mm deep worktop gives 1,780mm.
 
-- Shortest worktop: 300mm. Longest wall: 6,000mm.
+- Shortest worktop: 300mm in a kitchen, 20mm on its own. Longest wall: 6,000mm.
 - Worktop A must carry on at least 300mm past a corner (**assumed**).
 - A U-shape needs at least 600mm between its two sides, to stand in (**assumed**).
-- The saw takes 4mm, so cutting 1,780mm from a 2,000mm board leaves a 216mm offcut.
+- The saw takes 4mm, so cutting 1,780mm from a 2,000mm board leaves a 216mm offcut. Offcuts are offered from 20mm.
+- Kept offcuts must all fit on what is left, 4mm apart, sawn straight across each time, and never turned round.
+- An ellipse end or a rounded corner cannot be deeper than the piece is long, or half of it when both ends have one.
 - Longer than the longest board: two pieces with one joint, using the cheapest pair of boards.
 
 ## Cut-outs and charges

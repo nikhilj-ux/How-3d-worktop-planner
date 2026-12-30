@@ -72,7 +72,7 @@ export function BoardMap({ d, t, className = "" }: { d: Design; t: Top; classNam
     ) : null;
   const line = { stroke: "#212529", strokeWidth: 1.2 * u };
   return (
-    <svg viewBox={`${-2 * u} ${-2 * u} ${wide + 4 * u} ${high + 4 * u}`} role="img" aria-label={label} className={`block max-h-56 w-full ${className}`}>
+    <svg viewBox={`${-2 * u} ${-2 * u} ${wide + 4 * u} ${high + 4 * u}`} role="img" aria-label={label} className={`block max-h-56 w-full shrink-0 ${className}`}>
       <defs>
         <pattern id={id} width={8 * u} height={8 * u} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2={8 * u} stroke="#ced4da" strokeWidth={u} />

@@ -42,6 +42,8 @@ the few places the prototype differs. Features belong to one worktop at a time, 
 - Thickness is chosen on the measurements screen, for both routes, not with the material. It is the same
   for every worktop that shares a material.
 - We tell them when a slightly smaller size saves money, and what offcut they will get.
+- **The board** (30 December 2026): if they picked a board, we keep it, even when a cheaper one would do. If they typed
+  sizes, we choose the cheapest, show which it is, and let them change it.
 - Longer than one board: offer a joint, or shortening it to one piece.
 - **Offcuts** (30 December 2026), the same as live, **for kitchen layouts and for "Just one worktop"**:
   - *As it is*: free. They get what is left, with no features on it.

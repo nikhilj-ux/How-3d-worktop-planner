@@ -15,7 +15,7 @@ which hides the size and position boxes.
 | Cut to size | Length, Width. Then: receive the offcut? As it is, or custom sizes | 4mm blade loss, ±2mm | First cut on each worktop £17.95, then £12.50. Custom offcuts £12.50 each, even when trimmed both ways |
 | Edge profile | One of six profiles. Back, Face, Left, Right | | £9.50 per metre of each side |
 | Oiling | 3-Coat, or SmoothGuard 5X | | £25.20 or £36.00 per metre of length, whatever the width |
-| Steel reinforcement (T-bar) | 1, 2 or 3 brackets | | By board width. Up to 620mm: £40, £65, £76. 720mm: £45, £68, £78. 930mm: £55, £75, £95. 1240mm: £65, £95, £115 |
+| Steel reinforcement (T-bar) | 1, 2 or 3 brackets | | By the width after cutting. Up to 620mm: £40, £65, £76. 720mm: £45, £68, £78. 930mm: £55, £75, £95. 1240mm: £65, £95, £115 |
 | Ellipse ends | Left, Right. Later. Depth | 100mm to half the width. Not with a radius corner on the same end | £59.50 per end |
 | Radius corners | Back Left, Back Right, Face Left, Face Right. Later. Same radius or per corner: 20, 30, 40, 60, 70, 80, 100, 120, 140 or custom | 5mm to half the width | £25.00 per corner |
 | Hob cutout | Later. Position from the left, Position from the back, Length, Width | See below | £65.00 |
@@ -67,7 +67,7 @@ for wood, with the same fields, limits and prices, except:
   the side. The profile shows on the front before any side is picked. **Shapes are drawn at the size in their name.**
   Live's own small pictures are bigger than that: at 40mm thick they show R3 as about 7mm, R6 as about 11mm, the 6mm
   chamfer as about 8mm and the 12mm one as about 14mm.
-- The shortest worktop is 300mm. Live allows 20mm.
+- The shortest worktop in a kitchen is 300mm. Live allows 20mm, and so does "Just one worktop".
 - Upstands are extra. Live does not have them.
 - The "See how it works" guides cover the same points as live, with our own wording and drawings. They
   are in `prototype/src/components/steps/Guides.tsx` and `GuideDrawings.tsx`.
