@@ -7,8 +7,10 @@ import { offcutDesign, offcutsOf, pieceKey, plain, stuffOf, topName, type Design
 import { drawings, FONT, sheet, type Drawing, type P, type Rect } from "@/lib/drawing";
 import { layout, type Top } from "@/lib/layout";
 import { allWhole, offcutName, planOf, sharedWith, wholeBoards } from "@/lib/pricing";
+import { stripGroups } from "@/lib/strips";
 import { pointAt, useStore } from "@/store";
 import { BoardMap } from "./steps/CutFrom";
+import { StripCuts } from "./steps/Strips";
 import { Icon } from "./ui";
 
 const INK = "#212529";
@@ -215,6 +217,17 @@ export function CuttingDrawing() {
               </section>
             );
           })}
+        {stripGroups(d).length > 0 && (
+          <section aria-label="Upstands and splashbacks" className="overflow-hidden rounded-lg border border-line bg-white">
+            <header className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-line px-4 py-2.5">
+              <h2 className="text-base font-semibold">Upstands and splashbacks</h2>
+              <p className="text-ink-2">{d.trim ? "Cut to these sizes" : "Full lengths, for your fitter to trim to these sizes"}</p>
+            </header>
+            <div className="space-y-4 px-4 py-3.5">
+              <StripCuts d={d} />
+            </div>
+          </section>
+        )}
       </div>
       <div className={`absolute z-10 flex gap-2 ${small ? "right-3 bottom-6" : "right-6 bottom-6"}`}>
         {([["Zoom out", "minus", -1], ["Zoom in", "plus", 1]] as const).filter(([, , by]) => !small || STEPS[zoom + by]).map(([label, icon, by]) => (

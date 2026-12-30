@@ -34,8 +34,9 @@ function Wall({ at, size, facing, high }: { at: [number, number]; size: [number,
   );
 }
 
-export function Room({ layout, plan }: { layout: Layout; plan: boolean }) {
-  const high = plan ? PLAN_H : WALL_H;
+export function Room({ layout, plan, tall = 0 }: { layout: Layout; plan: boolean; /** The tallest splashback, in millimetres. */ tall?: number }) {
+  // Always a little wall to see above a splashback.
+  const high = plan ? PLAN_H : Math.max(WALL_H, UNIT_TOP + tall * M + 0.2);
   const { x0, x1, z1, left, right, front, back } = layout.room;
   const a = x0 * M;
   const b = x1 * M;

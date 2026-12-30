@@ -111,20 +111,20 @@ def read(job):
     boards = sorted(seen.values(), key=lambda b: (b[2], -b[0], -b[1]))
     if not any(b[5] for b in boards):
         return None
-    upstand = None
+    upstands, splashbacks = [], []
     if extra != "-":
-        found = []
         data2, written = page(extra)
         for name, price, _, ok in variants(data2):
             # A few pages have one price with no size beside it. Then the size is in the text, or for solid wood it is
             # 3M x 80 x 20mm like the rest.
             m = SIZE.search(name) or (None if kind == "wood" else written)
             size = (round(float(m[1]) * 1000), int(m[2]), int(m[3])) if m else ((3000, 80, 20) if kind == "wood" else None)
-            if size and ok and size[1] <= 100:
-                found.append([*size, price])
-        found.sort(key=lambda u: (u[0] != 3000, u[0]))
-        upstand = found[0] if found else None
-    return dict(id=slug, kind=kind, name=data["name"], boards=boards, upstand=upstand)
+            # Only what can be bought today. An upstand is a low strip, and anything taller is a splashback.
+            if size and ok:
+                (upstands if size[1] <= 150 else splashbacks).append([*size, price])
+        upstands.sort()
+        splashbacks.sort()
+    return dict(id=slug, kind=kind, name=data["name"], boards=boards, upstands=upstands, splashbacks=splashbacks)
 
 
 if __name__ == "__main__":
@@ -136,4 +136,5 @@ if __name__ == "__main__":
         f.write(",\n".join("    " + json.dumps(p, ensure_ascii=False) for p in all_))
         f.write("\n  ]\n}\n")
     print(len(all_), "products in stock;", len(jobs) - len(all_), "left out")
-    print("no upstand:", ", ".join(p["id"] for p in all_ if not p["upstand"]))
+    print("no upstand:", ", ".join(p["id"] for p in all_ if not p["upstands"]))
+    print("splashbacks:", sum(bool(p["splashbacks"]) for p in all_), "worktops")

@@ -69,7 +69,7 @@ for wood, with the same fields, limits and prices, except:
   Live's own small pictures are bigger than that: at 40mm thick they show R3 as about 7mm, R6 as about 11mm, the 6mm
   chamfer as about 8mm and the 12mm one as about 14mm.
 - The shortest worktop in a kitchen is 300mm. Live allows 20mm, and so does "Just one worktop".
-- Upstands are extra. Live does not have them.
+- Upstands and splashbacks are extra. Live does not have them.
 - The "See how it works" guides cover the same points as live, with our own wording and drawings. They
   are in `prototype/src/components/steps/Guides.tsx` and `GuideDrawings.tsx`.
 

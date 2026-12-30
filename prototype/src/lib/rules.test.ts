@@ -4,7 +4,7 @@ import { newDesign, defaultSizes, readDesign, slim, withFeature, HOB_SIZE, type 
 import { EDGES, SERIES } from "./features";
 import { at, finishedLength, islandClearance, layout, toLocal } from "./layout";
 import { outline } from "./outline";
-import { bestSaving, cutTotal, featureLine, planTop, quote, upstandsFor } from "./pricing";
+import { bestSaving, cutTotal, featureLine, planTop, quote } from "./pricing";
 import { issues, nearestLeft, needsJoin, place, ready, roomFor, topOf } from "./rules";
 
 const note = "";
@@ -131,7 +131,7 @@ describe("the example kitchen", () => {
   it("own sink with a tap hole", () => {
     const tap = { center: true, later: false, left: 0, back: 0, dia: 35 };
     expect(quote(withSink(features, "A", { tap })).total).toBe(100970);
-    const q = quote({ ...withSink(features, "A", { tap }), upstands: true });
+    const q = quote({ ...withSink(features, "A", { tap }), walls: { A: { cover: "upstand", height: 80 }, B: { cover: "upstand", height: 80 } } });
     expect(q.total).toBe(109970);
     expect(q.offcuts[0]).toEqual({ length: 216, width: 620, top: "B" });
   });
@@ -193,10 +193,6 @@ describe("layouts", () => {
       expect(issues(full)).toEqual([]);
     });
   }
-  it("counts upstands in 3 m lengths", () => {
-    expect(upstandsFor(newDesign())[0].count).toBe(2);
-    expect(upstandsFor({ ...newDesign(), shape: "u", sizes: defaultSizes("u") })[0].count).toBe(4);
-  });
 });
 
 describe("rules live does not have, because it does not know the kitchen", () => {

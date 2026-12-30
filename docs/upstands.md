@@ -1,32 +1,50 @@
 # Upstands and splashbacks
 
-Read from the shop and the cut-list calculator on 30 December 2026. **Nothing here is built yet.** The approach is
-waiting for the user.
+Built on the branch `feature/cut-to-size` on 30 December 2026. Sizes and prices were read from the shop's
+[category page](https://houseofworktops.co.uk/categories/upstands-and-splashbacks) (all 57 products) that day.
 
-## What the shop sells
+## What we offer
 
-- Each worktop's upstand page also sells its **splashbacks**. `scripts/read_shop.py` skips them.
+Each wall has its own choice: nothing, an upstand or a splashback. **Only what is in stock to match that worktop is
+shown.** With neither in stock, the whole choice is hidden.
+
+| Of our 51 worktops | |
+| --- | --- |
+| With an upstand | 46 |
+| With a splashback | 33: 20 compact, 12 laminate, one solid surface. No solid wood |
+| Splashback only | Trebbia Stone |
+| Neither | Prime Beech, Black Oak, Beech, Grey Crystal Compact |
+
 - Upstands: solid wood 80 x 20mm, compact 95 x 12mm, laminate 100 x 18 or 20mm, solid surface 100 x 12mm. Mostly 3M.
-  16 of our worktops also have one of 4M or more in stock. Full Stave Deluxe Oak and Rustic Oak have a 2M one.
-- Splashbacks: 33 of our 51 worktops have one in stock, 20 compact, 12 laminate and one solid surface. Most are
-  3M x 600mm, 6 or 12mm thick. Greek Marble is 4.1M x 640 x 10mm. Volcanic Gold is only 345mm high.
-- **No solid wood worktop has a matching splashback.**
-- Athena Marble's say 2mm thick (3M x 645 and 3M x 1300). That may be a mistake for 12mm.
+  Some also come in 4M or more. Full Stave Deluxe Oak and Rustic Oak have a 2M one.
+- Splashbacks: most are 3M x 600mm. Greek Marble is 4.1M x 640mm, Volcanic Gold is 345mm high, and Athena Marble comes
+  645 or 1300mm high.
+- `scripts/read_shop.py` sorts them: up to 150mm high is an upstand, taller is a splashback.
 
-## The calculator's rules
+## How many lengths, and how they are cut
 
-- It takes lengths, and finds the cheapest full lengths to cut them from. One length can make several.
-- Longer than the longest: it comes in parts, with a join.
-- Uncut, or cut to size: £17.95 for the first cut, then £12.50 each, once for the whole order.
+The code is `prototype/src/lib/strips.ts`. The customer sees each length drawn to scale, with the piece for each wall
+and what is left over. The same drawing is on the cutting drawing.
 
-## What ours gets wrong
+1. **What each wall needs.** From its open end to the corner. The second wall is shorter by the thickness of what is on
+   the first one.
+2. **One length can cover several walls**, with 4mm lost to the blade at each cut.
+3. **A wall is joined only when it is longer than our longest length.** No piece of a join is under 300mm.
+4. **Of what is left, the cheapest wins.** If we do the cutting, the cutting is part of that sum.
+5. **Full lengths or cut to size.** Cutting is £17.95 for the first cut and £12.50 for each one after, for upstands and
+   for splashbacks separately.
 
-- It buys full lengths for each wall on its own. Two 1,400mm walls in Prime Oak: ours £90.00, the calculator £45.00.
-- It only knows one length. Gold Vein on walls of 4,000 and 2,400mm: ours £256.50 with a join, the calculator £225.00
-  without.
-- It is every wall or none, there is no cutting to size, and there are no splashbacks.
+## Checked against the calculator
 
-## Fitting, from the shop's guide for wooden upstands
+17 cases give the same lengths, price and cutting, in `strips.test.ts`. We differ on purpose in two:
 
-- They cover the 4 to 5mm gap at the wall. They are glued to the wall, not the worktop.
-- Leave 2mm at each end between two walls. The calculator does not allow for this.
+- It gets two 1,500mm pieces out of 3,000mm. The blade takes 4mm, so we use two lengths.
+- On Bella Bianche Compact walls of 4,200 and 4,150mm it adds joins to save £7.50. We use two 4.2M lengths.
+
+## Not settled
+
+- **Behind a hob.** We ask the customer to call first. May a splashback go there, gas included?
+- **Athena Marble's splashbacks** say 2mm thick on the shop. Is that a mistake for 12mm?
+- **End gaps.** The shop's guide for wooden upstands leaves 2mm at each end between two walls. We and the calculator do not.
+- **The first cut.** The calculator charges it once for the whole order. We charge it for each kind.
+- **Side walls.** We cover the wall behind each worktop, not a short side against another wall.

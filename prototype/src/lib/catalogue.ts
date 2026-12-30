@@ -15,7 +15,8 @@ export interface Board {
   was?: number;
   inStock: boolean;
 }
-export interface Upstand {
+/** An upstand or a splashback, sold by the length. */
+export interface Strip {
   length: number;
   height: number;
   thickness: number;
@@ -27,19 +28,23 @@ export interface Product {
   /** As the shop writes it. */
   name: string;
   boards: Board[];
-  /** The matching upstand, when the shop has one in stock. */
-  upstand: Upstand | null;
+  /** The matching upstands the shop has in stock, and the splashbacks. Often there are none. */
+  upstands: Strip[];
+  splashbacks: Strip[];
 }
 
 const KINDS: Kind[] = ["wood", "compact", "laminate", "surface"];
 export const KIND_NAME: Record<Kind, string> = { wood: "Solid Wood", compact: "Compact Laminate", laminate: "Laminate", surface: "Solid Surface" };
+
+const strips = (all: number[][]): Strip[] => all.map(([length, height, thickness, price]) => ({ length, height, thickness, price }));
 
 export const PRODUCTS: Product[] = data.products.map((p) => ({
   id: p.id,
   kind: KINDS.find((k) => k === p.kind)!,
   name: p.name,
   boards: (p.boards as [number, number, number, number, number | null, boolean][]).map(([length, width, thickness, price, was, inStock]) => ({ length, width, thickness, price, ...(was ? { was } : {}), inStock })),
-  upstand: p.upstand ? { length: p.upstand[0], height: p.upstand[1], thickness: p.upstand[2], price: p.upstand[3] } : null,
+  upstands: strips(p.upstands),
+  splashbacks: strips(p.splashbacks),
 }));
 const BY_ID = new Map(PRODUCTS.map((p) => [p.id, p]));
 export const FIRST_PRODUCT = "prime-oak-worktop";

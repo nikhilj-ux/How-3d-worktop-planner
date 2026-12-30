@@ -38,7 +38,6 @@ The kitchen adds a few rules of its own:
 | --- | --- | --- |
 | A sink, hob or hole from a joint, including a corner joint | 50mm | Calculator |
 | Between a sink and a hob | 50mm | Calculator |
-| Upstand | The shop's price for that worktop | Shop |
 
 The calculator has lower limits than live for sinks and hobs: 50mm from an end and 40mm from the front
 and back. The prototype follows live.
@@ -52,8 +51,8 @@ the shop.
 **Laminate** is sold as whole boards. We charge for the boards and nothing for cutting or joining. A sink we sell
 is still charged. Sinks, hobs and holes are a guide for the fitter.
 
-**Upstands** use the shop's matching upstand for each worktop: its own length, height and price. Five worktops have
-none in stock, so the choice is not shown for them.
+**Upstands and splashbacks** use the shop's matching ones for each worktop, and only those in stock. How many lengths are
+needed, and how they are cut, is in [Upstands and splashbacks](upstands.md).
 
 Usual depths, until a size is typed (**assumed**, from the narrowest common board):
 

@@ -7,6 +7,7 @@ import { isMixed, plain, stuffOf, withFeature, type TopId } from "@/lib/design";
 import { layout as makeLayout, type Layout } from "@/lib/layout";
 import { cutsOf, planOf } from "@/lib/pricing";
 import { issues } from "@/lib/rules";
+import { wallsOf } from "@/lib/strips";
 import { useStore, workOn, workTop } from "@/store";
 import { Rig } from "./Camera";
 import { IslandHandle, PlacingHandles } from "./Drag";
@@ -16,7 +17,7 @@ import { LabelLayer, LabelTracker } from "./Labels";
 import { FeaturePins, NamePins, PlacingMarks, SizeMarks } from "./Marks";
 import { AllUnits, Room } from "./Room";
 import { Outlines, PlanShadows } from "./Standout";
-import { Upstands, useClay, useSurface, Worktops, type Finish } from "./Worktops";
+import { Strips, useClay, useSurface, Worktops, type Finish } from "./Worktops";
 
 export function Lights({ layout, plan }: { layout: Layout; plan: boolean }) {
   const cx = ((layout.room.x0 + layout.room.x1) / 2) * M;
@@ -91,12 +92,12 @@ function Kitchen() {
       <LabelTracker />
       <Rig design={design} layout={layout} />
       <Lights layout={layout} plan={view === "plan"} />
-      <Room layout={floor} plan={view === "plan"} />
+      <Room layout={floor} plan={view === "plan"} tall={Math.max(0, ...wallsOf(design).map((w) => w.height))} />
       {!single && <AllUnits layout={layout} design={shown} />}
       <Worktops design={shown} layout={layout} finish={finish} />
       <Outlines design={shown} layout={layout} isDark={(id) => step !== "layout" && !!surfaceOf(id)?.dark} view={view} />
       {view === "plan" && <PlanShadows design={shown} layout={layout} />}
-      {step !== "layout" && design.upstands && <Upstands design={design} layout={layout} finish={finish} />}
+      {step !== "layout" && !design.offcut && <Strips design={design} layout={layout} finish={finish} isDark={(id) => !!surfaceOf(id)?.dark} />}
       {step !== "layout" && <Fittings design={design} layout={layout} />}
       {!single && (step === "layout" || step === "measure" || (step === "material" && isMixed(design)) || (step === "review" && view !== "close")) && <NamePins design={design} layout={layout} />}
       {step === "measure" && view !== "close" && <SizeMarks design={design} layout={layout} found={found} />}

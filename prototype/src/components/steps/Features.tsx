@@ -8,10 +8,8 @@ import {
   MOST_OFFCUTS,
   offcutsOf,
   OWN_SINK,
-  apart,
   joinType,
   withJoin,
-  hasUpstand,
   pickedBoard,
   pieceKey,
   stuffOf,
@@ -38,11 +36,13 @@ import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, modelO
 import { meets } from "@/lib/joints";
 import { allowance, topIds, type Top } from "@/lib/layout";
 import { firstOffcut, fit, mostLeft, OFFCUT_MIN } from "@/lib/offcuts";
-import { allWhole, barPrice, cutsOf, isExtra, isJoined, planOf, quote, sharedWith, upstandsFor, wholeBoards } from "@/lib/pricing";
+import { allWhole, barPrice, cutsOf, isExtra, isJoined, planOf, quote, sharedWith, wholeBoards } from "@/lib/pricing";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, least, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
+import { COVER_NAME, stripsOf, wallsOf } from "@/lib/strips";
 import { useStore, workOn, workTop } from "@/store";
 import { BoardMap, CutFrom, PairList } from "./CutFrom";
 import { Guide, GuideLink } from "./Guides";
+import { StripsPanel } from "./Strips";
 import { EdgePicker, JointKey, JointMark, Off, Priced, SidePicker, SpotPicker } from "./Pickers";
 
 const flip = <T,>(all: T[], x: T) => (all.includes(x) ? all.filter((y) => y !== x) : [...all, x]);
@@ -125,7 +125,11 @@ export function FeatureList() {
   const q = quote(d);
   const guide = allWhole(d);
   const mine = stuffOf(d, top);
-  const ups = hasUpstand(d) ? upstandsFor(d) : [];
+  // Only walls with something in stock to match, so with none the whole choice is left out.
+  const walls = wallsOf(d).filter((w) => w.covers.length);
+  const strips = q.groups.find((g) => g.id === "finish");
+  const kinds = [...new Set(walls.flatMap((w) => w.covers))].sort().reverse();
+  const cheapest = Math.min(...walls.flatMap((w) => w.covers.flatMap((c) => stripsOf(w.product, c).map((x) => x.price))));
   const lines = q.groups.find((g) => g.id === top && g.offcut === (offcut ?? undefined))!.lines;
   const count = q.groups.reduce((a, g) => a + g.lines.length, 0);
 
@@ -254,16 +258,18 @@ export function FeatureList() {
           </div>
         </section>
 
-        {ups.length > 0 && <section>
-          <h2 className={LABEL}>For the whole kitchen</h2>
-          <button type="button" onClick={() => open("upstands")} className="flex w-full items-center justify-between gap-3 rounded-lg border border-line px-3.5 py-2.5 text-left hover:border-ink-3">
-            <span>
-              <span className="block font-semibold">Upstands</span>
-              <span className="block text-xs text-ink-2">{d.upstands ? `Added, ${pounds(ups.reduce((a, u) => a + u.count * u.up.price, 0))}` : `from ${pounds(Math.min(...ups.map((u) => u.up.price)))}`}</span>
-            </span>
-            <Icon name={d.upstands ? "pen" : "plus"} className="text-leaf" />
-          </button>
-        </section>}
+        {walls.length > 0 && (
+          <section>
+            <h2 className={LABEL}>{d.shape === "single" ? "For the wall" : "For the walls"}</h2>
+            <button type="button" onClick={() => open("upstands")} className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left hover:border-ink-3 ${strips ? "border-leaf bg-leaf-soft" : "border-line"}`}>
+              <span>
+                <span className="block font-semibold">{kinds.map((c, i) => `${i ? c : COVER_NAME[c]}s`).join(" and ")}</span>
+                <span className="block text-xs text-ink-2">{strips ? `Added, ${pounds(strips.lines.reduce((a, l) => a + l.price, 0))}` : `from ${pounds(cheapest)}`}</span>
+              </span>
+              <Icon name={strips ? "pen" : "plus"} className="text-leaf" />
+            </button>
+          </section>
+        )}
       </div>
     </>
   );
@@ -1064,28 +1070,6 @@ function AngledPanel() {
   );
 }
 
-function UpstandsPanel() {
-  const d = useStore((s) => s.design);
-  const set = useStore((s) => s.set);
-  const close = useStore((s) => s.close);
-  const ups = upstandsFor(d);
-  if (!ups.length) return null;
-  const price = ups.reduce((a, u) => a + u.count * u.up.price, 0);
-  const missing = apart(d) === "B" && ups.length < new Set([d.product, stuffOf(d, "B").product]).size;
-  return (
-    <>
-      <div>
-        <LinkButton onClick={() => close(false)} className="mb-2">
-          <Icon name="back" size={18} /> Custom Tools
-        </LinkButton>
-        <Heading title="Upstands" text="A low strip to match your worktop. It covers the gap at the wall." />
-      </div>
-      <Toggle title={missing ? `Add upstands to match ${ups[0].worktop}` : "Add upstands along every wall"} detail={`${ups.map((u) => `${ups.length > 1 ? `${u.worktop}: ` : ""}${u.up.height}mm high · ${u.count} × ${u.up.length / 1000}M`).join(" · ")} · ${pounds(price)}`} on={d.upstands} onChange={(upstands) => set((x) => ({ ...x, upstands }))} />
-      <Note>They come in {ups[0].up.length / 1000}M lengths, for your fitter to trim.</Note>
-    </>
-  );
-}
-
 const PANELS: Record<FeatureId, () => ReactNode> = {
   cut: CutPanel,
   edge: EdgePanel,
@@ -1106,7 +1090,7 @@ export function FeaturesStep() {
   const panel = useStore((s) => s.panel);
   const guide = useStore((s) => s.guide);
   if (!panel) return <FeatureList />;
-  if (panel === "upstands") return <UpstandsPanel />;
+  if (panel === "upstands") return <StripsPanel />;
   if (guide) return <Guide key={panel} id={panel} />;
   const Show = PANELS[panel];
   return <Show key={panel} />;

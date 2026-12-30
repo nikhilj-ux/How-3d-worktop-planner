@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { productOf, PRODUCTS } from "./catalogue";
+import { PRODUCTS } from "./catalogue";
 import { apart, isMixed, newDesign, readDesign, singleDesign, slim, stuffOf, topName, withBoard, withFeature, withOther, withProduct, withShape, withThickness, type Design } from "./design";
 import { layout, nameTogether, topIds } from "./layout";
-import { featureLine, planTop, quote, upstandsFor } from "./pricing";
+import { featureLine, planTop, quote } from "./pricing";
 import { issues, topOf } from "./rules";
+import { stripGroups } from "./strips";
 
 const note = "";
 /** Marble effect on the walls, oak on the island. */
@@ -38,10 +39,9 @@ describe("a different worktop for the island", () => {
     }
   });
   it("lets the two walls of a galley differ, and gives each its own upstands", () => {
-    const d = { ...withProduct(withOther(withProduct(withShape(newDesign(), "galley"), "prime-oak-worktop"), true), "walnut-worktop", "B"), upstands: true };
+    const d = { ...withProduct(withOther(withProduct(withShape(newDesign(), "galley"), "prime-oak-worktop"), true), "walnut-worktop", "B"), walls: { A: { cover: "upstand" as const, height: 80 }, B: { cover: "upstand" as const, height: 80 } } };
     expect([stuffOf(d, "A").product, stuffOf(d, "B").product]).toEqual(["prime-oak-worktop", "walnut-worktop"]);
-    const want = [d.product, d.other!.product].filter((p) => productOf(p).upstand).length;
-    expect(upstandsFor(d)).toHaveLength(want);
+    expect(stripGroups(d).map((g) => g.product)).toEqual(["prime-oak-worktop", "walnut-worktop"]);
   });
   it("drops only the features the new worktop cannot have", () => {
     let d = withOther(newDesign(), true);
@@ -86,9 +86,9 @@ describe("just one worktop", () => {
     expect(featureLine(d, topOf(d, "A")!, "cut")!.detail).toBe("1850 × 600mm");
     expect(topName(d, "A")).toBe("Your worktop");
   });
-  it("has no island, corners, second material or upstands, even from a link", () => {
-    const d = readDesign({ ...slim(singleDesign("oak-worktop")), island: true, upstands: true, other: { product: "walnut-worktop", thickness: 40 } })!;
-    expect([d.island, d.upstands, d.other, topIds(d)]).toEqual([false, false, null, ["A"]]);
+  it("has no island, corners or second material, even from a link", () => {
+    const d = readDesign({ ...slim(singleDesign("oak-worktop")), island: true, other: { product: "walnut-worktop", thickness: 40 } })!;
+    expect([d.island, d.walls, d.other, topIds(d)]).toEqual([false, {}, null, ["A"]]);
   });
 });
 

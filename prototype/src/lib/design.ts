@@ -18,6 +18,8 @@ export type Corner = "back-left" | "back-right" | "face-left" | "face-right";
 export type Spot = "top-left" | "top-center" | "top-right" | "middle-left" | "middle-right" | "bottom-left" | "bottom-center" | "bottom-right";
 export type EdgeId = "pencil-top" | "round-top" | "chamfer-6" | "chamfer-12" | "pencil-both" | "round-both";
 export type SinkFit = "under" | "over" | "belfast";
+/** Low along the back of a worktop, or tall enough to protect the wall. */
+export type Cover = "upstand" | "splashback";
 export type JointType = "standard" | "cookie" | "combo";
 
 interface Noted {
@@ -135,8 +137,10 @@ export interface Design {
   /** Only while drawing: how far apart to show two boards that are joined. */
   gap?: number;
   features: Record<TopId, Features>;
-  /** Not on the live builder. */
-  upstands: boolean;
+  /** What goes on the wall behind each worktop. Not on the live builder. */
+  walls: Partial<Record<TopId, { cover: Cover; height: number }>>;
+  /** Whether we cut those to size, or send full lengths for the fitter to trim. */
+  trim: boolean;
 }
 
 export const TOP_NAME: Record<TopId, string> = { A: "Worktop A", B: "Worktop B", C: "Worktop C", I: "Island" };
@@ -198,7 +202,8 @@ export const newDesign = (): Design => ({
   joinOk: [],
   joins: {},
   features: plain(),
-  upstands: false,
+  walls: {},
+  trim: false,
 });
 
 export const withFeature = <K extends FeatureId>(d: Design, top: TopId, id: K, value: Features[K]): Design => ({
@@ -271,7 +276,8 @@ export function offcutDesign(d: Design, id: TopId, offcut: number): Design | nul
     islandAt: null,
     joinOk: [],
     joins: {},
-    upstands: false,
+    walls: {},
+    trim: false,
     boards: {},
     sizes: { ...d.sizes, A: { length: Math.max(1, o.length), depth: Math.max(1, o.width) } },
     features: { ...plain(), A: { ...offcutFeatures(o), cut: null } },
@@ -298,10 +304,20 @@ function refit(d: Design): Design {
   const f = d.features;
   const fit = (id: TopId) => suited(stuffOf(d, id).product, f[id]);
   const next = keepBoards({ ...d, sizes: d.sized ? d.sizes : defaultSizes(d.shape, d.product, d.other?.product, d.thickness), joinOk: [], features: { A: fit("A"), B: fit("B"), C: fit("C"), I: fit("I") } });
-  return { ...next, upstands: next.upstands && hasUpstand(next) };
+  return keepWalls(next);
 }
-/** Whether there is a matching upstand for any worktop on a wall. */
-export const hasUpstand = (d: Design) => d.shape !== "single" && (!!productOf(d.product).upstand || (d.shape === "galley" && !!d.other && !!productOf(d.other.product).upstand));
+/** Drops what does not come for the new worktop. The same kind in another height takes its place. */
+function keepWalls(d: Design): Design {
+  const walls: Design["walls"] = {};
+  for (const id of ["A", "B", "C"] as const) {
+    const w = d.walls[id];
+    if (!w) continue;
+    const all = productOf(stuffOf(d, id).product)[w.cover === "upstand" ? "upstands" : "splashbacks"];
+    const near = [...all].sort((a, b) => Math.abs(a.height - w.height) - Math.abs(b.height - w.height))[0];
+    if (near) walls[id] = { cover: w.cover, height: near.height };
+  }
+  return { ...d, walls };
+}
 
 /** Another worktop, keeping the kitchen as it is. It changes the worktops made of the same stuff as `id`. */
 export function withProduct(d: Design, product: string, id: TopId = "A"): Design {
@@ -318,7 +334,7 @@ export const withThickness = (d: Design, thickness: Thickness, id: TopId): Desig
   keepBoards(d.other && apart(d) === id ? { ...d, other: { ...d.other, thickness }, joinOk: d.joinOk.filter((x) => x !== id) } : { ...d, thickness, joinOk: [] });
 export function withShape(d: Design, shape: Shape): Design {
   if (shape === d.shape) return d;
-  const next = { ...d, shape, island: d.island && shape !== "galley" && shape !== "single", islandAt: null, joinOk: [], joins: {}, boards: {} };
+  const next = { ...d, shape, island: d.island && shape !== "galley" && shape !== "single", islandAt: null, joinOk: [], joins: {}, boards: {}, walls: shape === "single" || d.shape === "single" ? {} : d.walls };
   // The island's material is not the second wall's.
   return refit(apart(next) && apart(next) !== apart(d) ? { ...next, other: null } : next);
 }
@@ -443,6 +459,13 @@ export function readDesign(raw: unknown): Design | null {
     const j = obj(obj(o.joins)[t]);
     if (j.type) joins[t] = { at: typeof j.at === "number" ? size(j.at) : null, type: one(j.type, ["standard", "cookie", "combo"] as const, "standard") };
   }
+  const walls: Design["walls"] = {};
+  for (const t of TOPS) {
+    const w = obj(obj(o.walls)[t]);
+    if (w.cover === "upstand" || w.cover === "splashback") walls[t] = { cover: w.cover, height: size(w.height) };
+    // Links made when it was upstands on every wall or none.
+    else if (o.upstands === true && t !== "I") walls[t] = { cover: "upstand", height: 0 };
+  }
   const boards: Design["boards"] = {};
   for (const t of TOPS) {
     const b = obj(obj(o.boards)[t]);
@@ -462,10 +485,11 @@ export function readDesign(raw: unknown): Design | null {
     joinOk: some(o.joinOk, TOPS),
     joins,
     features: { A: readFeatures(f.A), B: readFeatures(f.B), C: readFeatures(f.C), I: readFeatures(f.I) },
-    upstands: o.upstands === true,
+    walls,
+    trim: o.trim === true,
   };
   for (const id of TOPS) d.features[id] = suited(stuffOf(d, id).product, d.features[id]);
-  d.upstands &&= hasUpstand(d);
+  d.walls = keepWalls(d).walls;
   for (const id of TOPS) if (!pickedBoard(d, id)) delete d.boards[id];
   return d;
 }

@@ -1,8 +1,9 @@
-import { FEES, productOf, sizeName, worktopName, type Board, type Upstand } from "./catalogue";
+import { FEES, productOf, sizeName, worktopName, type Board } from "./catalogue";
 import { joinType, offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, withBoard, type Design, type FeatureId, type Stuff, type TopId } from "./design";
 import { CORNER_NAME, CORNERS, EDGE, FIT_NAME, JOINT_NAME, modelOf, OIL_NAME, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL } from "./features";
 import { allowance, layout, type Top } from "./layout";
 import { asTheyAre, fit, type Cut } from "./offcuts";
+import { COVER_NAME, stripGroups } from "./strips";
 
 const MIN_PIECE = 300;
 
@@ -226,19 +227,6 @@ export interface Quote {
   plans: Partial<Record<TopId, TopPlan>>;
 }
 
-/** The upstands along the walls: how many lengths of each kind. A worktop with no matching upstand gets none. */
-export function upstandsFor(d: Design): { up: Upstand; count: number; worktop: string }[] {
-  const out = new Map<string, { up: Upstand; count: number; worktop: string }>();
-  for (const t of layout(d).tops) {
-    const p = productOf(stuffOf(d, t.id).product);
-    if (t.free || !p.upstand) continue;
-    const run = t.leftEnd === "stops" || t.rightEnd === "stops" ? t.length + d.sizes.A.depth : t.length;
-    const now = out.get(p.id) ?? { up: p.upstand, count: 0, worktop: worktopName(p.name) };
-    out.set(p.id, { ...now, count: now.count + Math.ceil(run / p.upstand.length) });
-  }
-  return [...out.values()];
-}
-
 /** T-bars cost more on a wider worktop. Live goes by the width after it is cut, not the board's. */
 export const barPrice = (brackets: 1 | 2 | 3, t: Top): number => FEES.bars.find((b) => t.depth >= b.from)![brackets];
 
@@ -415,14 +403,26 @@ export function quote(d: Design): Quote {
       });
     }
   }
-  const ups = d.upstands ? upstandsFor(d) : [];
-  if (ups.length)
+  const strips = stripGroups(d);
+  if (strips.length) {
+    const several = new Set(strips.map((g) => g.product)).size > 1;
     groups.push({
       id: "finish",
-      title: "Whole kitchen",
+      title: "Upstands and splashbacks",
       price: null,
-      lines: ups.map(({ up, count, worktop }) => ({ label: "Upstands", detail: `${ups.length > 1 ? `${worktop} | ` : ""}${up.height}mm high | ${count} × ${up.length / 1000}M`, price: count * up.price })),
+      lines: strips.flatMap((g) => {
+        const kinds = [...new Set(g.plan.lengths.map((l) => l.strip))];
+        const lines: Line[] = kinds.map((k) => {
+          const mine = g.plan.lengths.filter((l) => l.strip === k);
+          return { label: COVER_NAME[g.cover], detail: `${several ? `${g.worktop} | ` : ""}${mine.length} × ${sizeName(k.length, k.height, k.thickness)}`, price: mine.length * k.price };
+        });
+        const need = `For ${g.walls.map((w) => `${topName(d, w.id)} ${w.length}mm`).join(", ")}`;
+        lines[lines.length - 1].detail += ` | ${need}`;
+        if (d.trim && g.plan.cuts) lines.push({ label: `Cut ${g.cover}s to size`, detail: `${g.plan.cuts} ${g.plan.cuts === 1 ? "cut" : "cuts"}`, price: g.cutting });
+        return lines;
+      }),
     });
+  }
 
   const total = groups.reduce((a, g) => a + (g.price ?? 0) + g.lines.reduce((b, l) => b + l.price, 0), 0);
   offcuts.sort((a, b) => b.length * b.width - a.length * a.width);

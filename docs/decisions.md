@@ -13,7 +13,8 @@ What has been agreed so far. If one changes, edit it here and say why.
   that worktop picked: `/?product=oak-worktop`.
 - **Kitchen shapes:** straight, L with a left corner, L with a right corner, U-shape and galley.
   Then we ask about an island. A galley has no room for one.
-- **Extras:** upstands and splashbacks, yes. Cabinets, no.
+- **Extras:** upstands and splashbacks, yes. Cabinets, no. Only those in stock are shown, chosen wall by wall, and we show
+  how the lengths are cut (30 December 2026). See [Upstands and splashbacks](upstands.md).
 - **Who it is for:** homeowners, contractors and keen DIYers.
 - **Everything works on a phone.** 3D on top, options below. Anything you can drag, you can also type.
 - **UK wording throughout:** worktop, hob, tap, millimetres, inc. VAT.

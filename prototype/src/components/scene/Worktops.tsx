@@ -1,13 +1,14 @@
 "use client";
+import { Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import { MeshStandardMaterial, TextureLoader, type Material } from "three";
-import { productOf } from "@/lib/catalogue";
 import { stuffOf, type Design, type Side, type TopId } from "@/lib/design";
 import { BEVEL, EDGE } from "@/lib/features";
 import type { Layout, Top } from "@/lib/layout";
 import { lookOf, type Look } from "@/lib/looks";
 import { outline, type Piece as Shape } from "@/lib/outline";
+import { piecesOn, wallsOf, type Wall } from "@/lib/strips";
 import { M, solid, topMatrix, UNIT_TOP, type Edges } from "./geometry";
 import { isDark, plainPicture, surfaceMaterial } from "./surface";
 
@@ -95,27 +96,50 @@ export function Worktops({ design, layout, finish }: { design: Design; layout: L
   });
 }
 
-/** A strip along every wall a worktop touches. */
-export function Upstands({ design, layout, finish }: { design: Design; layout: Layout; finish: Finish }) {
-  return layout.tops
-    .filter((t) => !t.free)
-    .map((t) => {
-      const { product, thickness } = stuffOf(design, t.id);
-      const up = productOf(product).upstand;
-      if (!up) return null;
-      const { material, product: shown } = finish(t.id);
-      const look = lookOf(shown);
-      const y = UNIT_TOP + thickness * M;
-      const more = design.sizes.A.depth - up.thickness;
-      const from = t.leftEnd === "stops" ? -more : 0;
-      const to = t.length + (t.rightEnd === "stops" ? more : 0);
-      const shape: Shape = { outer: { pts: [[from, 0], [to, 0], [to, up.thickness], [from, up.thickness]], sides: ["face", "right", "back", "left"] }, holes: [] };
-      return (
-        <group key={t.id} matrixAutoUpdate={false} matrix={topMatrix(t, y)}>
-          <group position={[0, (t.depth - up.thickness) * M, 0]}>
-            <Piece shape={shape} edges={{}} thickness={up.height} start={[START[t.id][0] + 1250, 560]} look={look} standing material={material} />
-          </group>
-        </group>
-      );
-    });
+/** Millimetres between two pieces on one wall, so a join can be seen. */
+const JOIN = 4;
+/** The room is lit from above, which leaves anything upright looking greyer than the worktop it matches. This puts it back. */
+const UPRIGHT = 1.55;
+
+/** Upstands and splashbacks, standing on the worktop against the wall, at their real height and thickness. */
+export function Strips({ design, layout, finish, isDark }: { design: Design; layout: Layout; finish: Finish; isDark: (id: TopId) => boolean }) {
+  return wallsOf(design).map((w) => {
+    if (!w.cover) return null;
+    const t = layout.tops.find((x) => x.id === w.id)!;
+    const { material, product } = finish(t.id);
+    return <Strip key={t.id} design={design} t={t} wall={w} material={material} look={lookOf(product)} dark={isDark(t.id)} />;
+  });
+}
+
+function Strip({ design, t, wall: w, material, look, dark }: { design: Design; t: Top; wall: Wall; material: Material; look: Look; dark: boolean }) {
+  const lit = useMemo(() => {
+    const m = material.clone();
+    if (m instanceof MeshStandardMaterial) m.color.multiplyScalar(UPRIGHT);
+    return m;
+  }, [material]);
+  useEffect(() => () => lit.dispose(), [lit]);
+  const y = UNIT_TOP + stuffOf(design, t.id).thickness * M;
+  // From its open end to the corner, or from the left when it has none.
+  const corner = t.leftEnd === "stops";
+  const pieces = piecesOn(design, w.id);
+  const ends = pieces.map((_, i) => pieces.slice(0, i).reduce((a, p) => a + p, 0));
+  return (
+    <group matrixAutoUpdate={false} matrix={topMatrix(t, y)}>
+      <group position={[0, (t.depth - w.thickness) * M, 0]}>
+        {pieces.map((p, i) => {
+          const a = ends[i] + (i ? JOIN / 2 : 0);
+          const b = ends[i] + p - (i < pieces.length - 1 ? JOIN / 2 : 0);
+          const [from, to] = corner ? [t.length - b, t.length - a] : [a, b];
+          const shape: Shape = { outer: { pts: [[from, 0], [to, 0], [to, w.thickness], [from, w.thickness]], sides: ["face", "right", "back", "left"] }, holes: [] };
+          const face = ([[from, 0], [to, 0], [to, w.height], [from, w.height], [from, 0]] as const).map(([u, h]) => [u * M, -0.0015, h * M] as [number, number, number]);
+          return (
+            <group key={i}>
+              <Piece shape={shape} edges={{}} thickness={w.height} start={[START[t.id][0] + 1250 + i * 700, 560]} look={look} standing material={lit} />
+              <Line points={face} color={dark ? "#eef2f0" : "#1b2925"} lineWidth={1.25} opacity={0.55} transparent depthWrite={false} />
+            </group>
+          );
+        })}
+      </group>
+    </group>
+  );
 }

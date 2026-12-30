@@ -14,7 +14,9 @@ Cut to size.** The user's words: focus only on functionality, because a lot that
 **Where it stands:** Cut to size is built on the branch **`feature/cut-to-size`**, not on `main`. The user is testing it.
 They found no
 bugs in Cut to size on 30 December 2026. **Do not merge it until they say so.** Its test link is
-https://feature-cut-to-size-how-3d-worktop-planner.nikhil-j-df3.workers.dev/, updated by every push to the branch. Next, they want **upstands and splashbacks** made accurate, before comparing the other tools.
+https://feature-cut-to-size-how-3d-worktop-planner.nikhil-j-df3.workers.dev/, updated by every push to the branch.
+**Upstands and splashbacks** are built on the same branch, and the user has not tried them yet. How they work is in
+[Upstands and splashbacks](upstands.md). Next is comparing the other tools with live.
 
 **How offcuts work in the code:** `offcutDesign()` turns one offcut into a design of its own, a single worktop. So every
 rule, price, panel, drawing and 3D view works on it without knowing. In the store, `workOn(s)` is the piece being worked
@@ -37,7 +39,7 @@ One board for several worktops is `shares()` in `lib/pricing.ts`, and `planOf` u
 - Start, layout, material, measurements, features and review, for five kitchen shapes with an island, or one worktop
 - 51 worktops, mixing two in one kitchen, and all 13 tools with live's fields and prices
 - 3D, Plan and the cutting drawing. T-bars, joints and edge profiles are drawn on the worktop
-- Undo, saving in the browser, and a link to share. 154 tests, and 204 on the branch
+- Undo, saving in the browser, and a link to share. 154 tests, and 232 on the branch
 
 Not real yet: the basket, quotes, and live prices and stock. Prices are a copy from 29 December 2026.
 
@@ -51,6 +53,7 @@ Not real yet: the basket, quotes, and live prices and stock. Prices are a copy f
 | Tool names and options | `prototype/src/lib/features.ts`, prices in `catalogue.ts` |
 | Every tool's panel. Cut to size is `CutPanel` | `prototype/src/components/steps/Features.tsx` |
 | Sizes and the board list | `prototype/src/components/steps/Measure.tsx` |
+| Upstands and splashbacks | `prototype/src/lib/strips.ts`, `components/steps/Strips.tsx` |
 | The summary | `prototype/src/components/steps/Review.tsx` |
 | The cutting drawing | `prototype/src/lib/drawing.ts`, `components/CuttingDrawing.tsx` |
 | The 3D worktops | `prototype/src/components/scene/` |
@@ -76,5 +79,5 @@ open, so save theirs first.
 ## Later, not now
 
 - A printable PDF of the cutting drawing, one page for each worktop. The user wants it after the drawing on screen.
-- The basket, quotes, live prices and stock, bathroom and desk, and splashbacks. See [Open questions](open-questions.md).
+- The basket, quotes, live prices and stock, bathroom and desk. See [Open questions](open-questions.md).
 - Bolt, dowel and edge profile sizes are waiting for the workshop.
