@@ -28,22 +28,26 @@ npm run build --prefix prototype
 
 ### Online, with Cloudflare
 
-The build is a plain folder, `prototype/out`. A Cloudflare Worker called `how-3d-worktop-planner` serves it, and builds
-it from GitHub on every push. `prototype/wrangler.jsonc` tells it what to serve, and its name must match the Worker's.
-The build works whether Cloudflare starts at the top of the repo or in `prototype/`, and with or without a build
-command: there is a `wrangler.jsonc` in both places, and each one builds the site itself. These are the tidiest settings,
-in the dashboard under the Worker's **Settings > Build**:
+**https://how-3d-worktop-planner.nikhil-j-df3.workers.dev/**
+
+Every push to `main` updates it, in a minute or two. A push to any other branch builds a separate preview and leaves
+the live page alone. A product page can open it on one worktop: add `?product=oak-worktop`.
+
+The page is **public**, every screen says it is a prototype, and `prototype/public/_headers` asks search engines to stay
+away. Nothing that needs a server, such as the cut-list calculator and its key, can run there.
+
+A Cloudflare Worker called `how-3d-worktop-planner` serves the built folder, `prototype/out`. Its settings, under
+**Settings > Builds** in the dashboard:
 
 | Setting | Value |
 | --- | --- |
-| Git branch | `main` |
-| Build command | `npm run build` |
+| Production branch | `main` |
+| Build command | None |
 | Deploy command | `npx wrangler deploy` |
-| Root directory | `prototype` |
+| Root directory | `/` |
 
-`prototype/.node-version` sets the Node version, and `prototype/public/_headers` asks search engines to stay away. The
-page is **public**, and every screen says it is a prototype. Nothing that needs a server, such as the cut-list
-calculator and its key, can run there.
+`wrangler.jsonc` builds the site, so no build command is needed. Its name must match the Worker's. There is a second one
+in `prototype/`, in case the root directory is ever set to that.
 
 ### On a Mac
 
