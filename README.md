@@ -34,7 +34,7 @@ In the dashboard, under the Worker's **Settings > Build**:
 
 | Setting | Value |
 | --- | --- |
-| Git branch | `other-worktops`, until it is merged into `main` |
+| Git branch | `main` |
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
 | Root directory | `prototype` |
