@@ -15,8 +15,7 @@ Cut to size.** The user's words: focus only on functionality, because a lot that
 into `main` on 30 December 2026, when the user asked. They found no bugs in Cut to size. They have not said they tried
 upstands and splashbacks yet. How those work is in [Upstands and splashbacks](upstands.md).
 
-**Waiting for the user to test:** the branch `feature/layout-offcuts`, which adds custom size offcuts to kitchens where
-worktops share a board. Its test link is https://feature-layout-offcuts-how-3d-worktop-planner.nikhil-j-df3.workers.dev/.
+Custom size offcuts from a board that several worktops share were merged the same day, at the user's word.
 
 Next is comparing the other tools with live. Build that on a new branch, give the user its test link, and **merge only
 when they say so**.
@@ -43,7 +42,7 @@ offcuts with `withOffcuts()`: it finds the worktop the board belongs to, and `De
 - Start, layout, material, measurements, features and review, for five kitchen shapes with an island, or one worktop
 - 51 worktops, mixing two in one kitchen, and all 13 tools with live's fields and prices
 - 3D, Plan and the cutting drawing. T-bars, joints and edge profiles are drawn on the worktop
-- Undo, saving in the browser, and a link to share. 232 tests, and 243 on `feature/layout-offcuts`
+- Undo, saving in the browser, and a link to share. 243 tests
 
 Not real yet: the basket, quotes, and live prices and stock. Prices are a copy from 29 December 2026.
 
