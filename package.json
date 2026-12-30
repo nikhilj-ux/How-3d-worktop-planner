@@ -1,0 +1,7 @@
+{
+  "name": "how-3d-worktop-planner",
+  "private": true,
+  "scripts": {
+    "build": "npm ci --prefix prototype --no-audit --no-fund && npm run build --prefix prototype"
+  }
+}

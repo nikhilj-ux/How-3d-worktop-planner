@@ -12,3 +12,5 @@ __pycache__/
 # Fetched by blender/textures/fetch.py
 blender/photos/shoot/
 blender/photos/shop/
+/.wrangler/
+/node_modules/

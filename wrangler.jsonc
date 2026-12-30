@@ -1,0 +1,13 @@
+{
+  // For Cloudflare builds that start at the top of the repo. Builds that start in prototype/ use the file there.
+  // The name must match the Worker in the Cloudflare dashboard, or its builds fail.
+  "name": "how-3d-worktop-planner",
+  "compatibility_date": "2026-12-29",
+  "build": {
+    "command": "npm run build"
+  },
+  "assets": {
+    "directory": "./prototype/out",
+    "not_found_handling": "404-page"
+  }
+}

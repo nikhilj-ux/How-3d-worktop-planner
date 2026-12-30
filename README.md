@@ -30,7 +30,9 @@ npm run build --prefix prototype
 
 The build is a plain folder, `prototype/out`. A Cloudflare Worker called `how-3d-worktop-planner` serves it, and builds
 it from GitHub on every push. `prototype/wrangler.jsonc` tells it what to serve, and its name must match the Worker's.
-In the dashboard, under the Worker's **Settings > Build**:
+The build works whether Cloudflare starts at the top of the repo or in `prototype/`, and with or without a build
+command: there is a `wrangler.jsonc` in both places, and each one builds the site itself. These are the tidiest settings,
+in the dashboard under the Worker's **Settings > Build**:
 
 | Setting | Value |
 | --- | --- |
