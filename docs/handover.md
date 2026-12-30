@@ -12,7 +12,8 @@ Cut to size.** The user's words: focus only on functionality, because a lot that
   prices, but their behaviour has not been compared.
 
 **Where it stands:** Cut to size is built on the branch **`feature/cut-to-size`**, not on `main`. The user is testing it.
-**Do not merge it until they say so.** Then compare the next tool, Edge profile, with live.
+**Do not merge it until they say so.** Its test link is
+https://feature-cut-to-size-how-3d-worktop-planner.nikhil-j-df3.workers.dev/, updated by every push to the branch. Then compare the next tool, Edge profile, with live.
 
 **How offcuts work in the code:** `offcutDesign()` turns one offcut into a design of its own, a single worktop. So every
 rule, price, panel, drawing and 3D view works on it without knowing. In the store, `workOn(s)` is the piece being worked
