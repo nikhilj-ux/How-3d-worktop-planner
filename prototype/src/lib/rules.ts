@@ -3,7 +3,7 @@ import { mm, productOf, thicknesses } from "./catalogue";
 import { offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, USUAL_FRONT, HOB_SIZE, withBoard, withFeature, withOffcut, type Box, type Design, type FeatureId, type Features, type Hole, type SinkTap, type TopId } from "./design";
 import { allowance, corners, islandClearance, layout, type Top } from "./layout";
 import { MOST_ANGLES } from "./features";
-import { fit, mostLeft, OFFCUT_MIN } from "./offcuts";
+import { biggest, fit, mostLeft, OFFCUT_MIN } from "./offcuts";
 import { cutsOf, longestBoard, planOf, type TopPlan } from "./pricing";
 
 /** The live builder's least distances from a cut-out to the edge of the worktop. */
@@ -401,7 +401,8 @@ function offcutIssues(d: Design, t: Top): Issue[] {
   const { bad } = fit(cuts, all);
   if (bad) {
     const most = mostLeft(cuts);
-    const each = [most.length >= OFFCUT_MIN && `max ${most.length}mm long at full width`, most.width >= OFFCUT_MIN && `max ${most.width}mm wide at full length`].filter(Boolean).join(", or ");
+    const shared = cuts.some((c) => c.also?.length);
+    const each = shared ? biggest(cuts).slice(0, 1).map((b) => `the biggest left is ${b.length} × ${b.width}mm`).join("") : [most.length >= OFFCUT_MIN && `max ${most.length}mm long at full width`, most.width >= OFFCUT_MIN && `max ${most.width}mm wide at full length`].filter(Boolean).join(", or ");
     return [
       {
         ...base,

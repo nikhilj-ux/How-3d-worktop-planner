@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Button, Icon, LinkButton } from "@/components/ui";
 import { isProduct, pounds } from "@/lib/catalogue";
 import { layout } from "@/lib/layout";
-import { cutTotal, featureLine, isJoined, joinPrice, planOf, quote } from "@/lib/pricing";
+import { cutTotal, featureLine, isJoined, joinPrice, ownerOf, planOf, quote } from "@/lib/pricing";
 import { issues, needsJoin, ready, topOf, type Issue } from "@/lib/rules";
 import { fromLink, save, settled, stepsFor, toLink, useStore, workOn, workTop, type View } from "@/store";
 import { CuttingDrawing } from "./CuttingDrawing";
@@ -239,7 +239,7 @@ function useFooter(openBasket: () => void): Footer {
       const top = workTop(s);
       if (s.guide) return { note: "", big: "", label: "Back to your feature", act: () => s.showGuide(false) };
       // A cut must not spoil anything already on the worktop or its offcuts, as on live.
-      const wrong = panel === "cut" ? sizes.length > 0 || cuts.some((i) => i.top === top) : issues(own).some((i) => i.target === panel && i.top === top && i.offcut === undefined);
+      const wrong = panel === "cut" ? sizes.length > 0 || cuts.some((i) => i.top === top || i.top === ownerOf(planOf(d, topOf(d, s.top)!), s.top)) : issues(own).some((i) => i.target === panel && i.top === top && i.offcut === undefined);
       const t = topOf(own, top)!;
       const line = featureLine(own, t, panel);
       // Nothing to add until the size is different.

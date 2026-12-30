@@ -100,6 +100,9 @@ and five features on them, comes to the same £1,317.05. It is one of the tests 
   The panel's "Adds to your total" includes everything, as live's does.
 - Under each offcut, the panel says how many features go with it if it is removed.
 - "Save £…" can suggest a cheaper board for the same size. Not while offcuts are being kept.
+- In a kitchen, one board can make several worktops. What is left of it is offered from each of them, as it is or in a
+  custom size. The offcuts are listed with the worktop the board is counted with, and the board stays shared, so each
+  one adds only £12.50.
 - In a kitchen, the cut cannot be deleted, because the size comes from the wall.
 
 ### Not looked at yet on live

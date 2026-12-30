@@ -1,10 +1,10 @@
 "use client";
 import { Button, Heading, Icon, LinkButton } from "@/components/ui";
 import { pounds } from "@/lib/catalogue";
-import { isMixed, noFeatures, offcutDesign, offcutsOf, pieceKey, topName, withFeature, type TopId } from "@/lib/design";
+import { isMixed, offcutDesign, offcutsOf, pieceKey, topName, type TopId } from "@/lib/design";
 import { numbers } from "@/lib/drawing";
 import { layout } from "@/lib/layout";
-import { allWhole, quote } from "@/lib/pricing";
+import { allWhole, keepsOffcut, quote, withOffcuts } from "@/lib/pricing";
 import { pointAt, useStore } from "@/store";
 import { PairList } from "./CutFrom";
 
@@ -20,7 +20,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
   const mixed = isMixed(d);
   const names = [...new Set(q.groups.flatMap((g) => g.worktop ?? []))];
   const someWhole = q.groups.some((g) => g.whole);
-  const kept = !!off && !!d.features[off.top].cut?.keep;
+  const kept = !!off && keepsOffcut(d, q.plans[off.top], off.top);
   return (
     <>
       <Heading title="Your Custom Worktop Summary" text={names.join(" and ")} />
@@ -91,7 +91,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
             </p>
             <p>Do you want to receive the offcut?</p>
           </div>
-          <button type="button" aria-pressed={kept} className="min-h-11 px-2 font-semibold text-leaf hover:underline" onClick={() => set((x) => withFeature(x, off.top, "cut", kept ? noFeatures().cut : { keep: true, custom: null, note: x.features[off.top].cut?.note ?? "" }))}>
+          <button type="button" aria-pressed={kept} className="min-h-11 px-2 font-semibold text-leaf hover:underline" onClick={() => set((x) => withOffcuts(x, tops.find((t) => t.id === off.top)!, !kept, null))}>
             {kept ? "No, thanks" : "Keep offcut"}
           </button>
         </div>

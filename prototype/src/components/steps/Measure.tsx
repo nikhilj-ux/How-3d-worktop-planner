@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import { Choice, Field, Fields, Heading, LinkButton, Note, Problem, RadioCard } from "@/components/ui";
 import { mm, pounds, productOf, sizeName, thicknesses, worktopName, type Board, type Product, type Thickness } from "@/lib/catalogue";
-import { apart, isMixed, joinType, offcutsOf, pickedBoard, stuffOf, topName, withBoard, withFeature, withJoin, withThickness, type TopId } from "@/lib/design";
+import { apart, isHeld, isMixed, joinType, offcutsOf, pickedBoard, stuffOf, topName, withBoard, withFeature, withJoin, withThickness, type TopId } from "@/lib/design";
 import { allowance, layout, nameTogether, topIds, type Top } from "@/lib/layout";
 import { JOINT_NAME } from "@/lib/features";
 import { allWhole, bestSaving, cutPrice, isExtra, isJoined, joinPrice, joinWays, longestBoard, planTop, quote, sharedWith, wholeBoards } from "@/lib/pricing";
@@ -98,7 +98,7 @@ export function MeasureStep({ small }: { small: boolean }) {
     set((x) => {
       const next = { ...x, sized: true, sizes: { ...x.sizes, [id]: { ...x.sizes[id], ...p } }, joinOk: x.joinOk.filter((j) => j !== id) };
       const fresh = x.joins[id] ? withJoin(next, id, { at: null }) : next;
-      return offcutsOf(x, id).length ? fresh : withBoard(fresh, id, null);
+      return offcutsOf(x, id).length || isHeld(x, id) ? fresh : withBoard(fresh, id, null);
     });
   // Picking a board starts again from the whole of it.
   const pickBoard = (id: TopId, length: number, width: number) =>

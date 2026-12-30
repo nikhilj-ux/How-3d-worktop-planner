@@ -124,6 +124,11 @@ export interface Design {
   sizes: Record<TopId, Size>;
   /** The stock board each worktop is cut from, when the customer picked it. Without one, we choose the cheapest that fits. */
   boards: Partial<Record<TopId, { length: number; width: number }>>;
+  /**
+   * Worktops that stay on another one's board, by the one the board belongs to. We share boards without this. It is set
+   * once offcuts are kept in a custom size, so that keeping them never changes which board anything comes from.
+   */
+  shared: Partial<Record<TopId, TopId[]>>;
   /** Only when this is one offcut, seen as a worktop of its own: its name. It is already cut, so it needs no board. */
   offcut?: string;
   /** True once a size has been typed, so changing shape keeps it. */
@@ -197,6 +202,7 @@ export const newDesign = (): Design => ({
   other: null,
   sizes: defaultSizes("l-left"),
   boards: {},
+  shared: {},
   sized: false,
   islandAt: null,
   joinOk: [],
@@ -245,8 +251,21 @@ export const withBoard = (d: Design, id: TopId, b: { length: number; width: numb
   const boards = { ...d.boards };
   if (b) boards[id] = { length: b.length, width: b.width };
   else delete boards[id];
-  return { ...d, boards };
+  // With a board of its own, or a new choice, it no longer shares the old one.
+  const shared: Design["shared"] = {};
+  for (const [owner, others] of Object.entries(d.shared) as [TopId, TopId[]][]) {
+    const left = others.filter((x) => x !== id);
+    if (owner !== id && left.length) shared[owner] = left;
+  }
+  return { ...d, boards, shared };
 };
+/** Keeps several worktops on one board, whatever is cheaper later. */
+export const withShare = (d: Design, id: TopId, b: { length: number; width: number }, others: TopId[]): Design => {
+  const next = withBoard(others.reduce((x, o) => withBoard(x, o, null), d), id, b);
+  return { ...next, shared: { ...next.shared, [id]: others } };
+};
+/** True when this worktop is held on a board with others. */
+export const isHeld = (d: Design, id: TopId) => !!d.shared[id] || Object.values(d.shared).some((x) => x.includes(id));
 /** Drops any picked board that does not come in the new material or thickness. */
 function keepBoards(d: Design): Design {
   // One worktop starts as a whole board, and stays that board when it is cut.
@@ -279,6 +298,7 @@ export function offcutDesign(d: Design, id: TopId, offcut: number): Design | nul
     walls: {},
     trim: false,
     boards: {},
+    shared: {},
     sizes: { ...d.sizes, A: { length: Math.max(1, o.length), depth: Math.max(1, o.width) } },
     features: { ...plain(), A: { ...offcutFeatures(o), cut: null } },
     offcut: `Offcut ${at + 1}`,
@@ -292,8 +312,10 @@ export function withOffcut(d: Design, id: TopId, offcut: number, features: Featu
 }
 /** Back to the whole board, without the offcuts kept from it, as deleting Cut to size does on live. */
 export function withoutCut(d: Design, id: TopId): Design {
-  const b = d.boards[id];
   const next = withFeature(d, id, "cut", null);
+  // We chose this board, for several worktops. Their sizes are the customer's, so only the offcuts go.
+  if (d.shared[id]) return withBoard(next, id, null);
+  const b = d.boards[id];
   return b ? { ...next, sizes: { ...d.sizes, [id]: { length: b.length, depth: b.width } } } : next;
 }
 
@@ -334,7 +356,7 @@ export const withThickness = (d: Design, thickness: Thickness, id: TopId): Desig
   keepBoards(d.other && apart(d) === id ? { ...d, other: { ...d.other, thickness }, joinOk: d.joinOk.filter((x) => x !== id) } : { ...d, thickness, joinOk: [] });
 export function withShape(d: Design, shape: Shape): Design {
   if (shape === d.shape) return d;
-  const next = { ...d, shape, island: d.island && shape !== "galley" && shape !== "single", islandAt: null, joinOk: [], joins: {}, boards: {}, walls: shape === "single" || d.shape === "single" ? {} : d.walls };
+  const next = { ...d, shape, island: d.island && shape !== "galley" && shape !== "single", islandAt: null, joinOk: [], joins: {}, boards: {}, shared: {}, walls: shape === "single" || d.shape === "single" ? {} : d.walls };
   // The island's material is not the second wall's.
   return refit(apart(next) && apart(next) !== apart(d) ? { ...next, other: null } : next);
 }
@@ -471,11 +493,17 @@ export function readDesign(raw: unknown): Design | null {
     const b = obj(obj(o.boards)[t]);
     if (typeof b.length === "number" && typeof b.width === "number") boards[t] = { length: b.length, width: b.width };
   }
+  const shared: Design["shared"] = {};
+  for (const t of TOPS) {
+    const others = some(obj(o.shared)[t], TOPS).filter((x) => x !== t);
+    if (others.length && boards[t]) shared[t] = others;
+  }
   const f = obj(o.features);
   const d: Design = {
     shape,
     sizes,
     boards,
+    shared,
     island: o.island === true && shape !== "galley" && shape !== "single",
     product,
     thickness,
@@ -490,7 +518,10 @@ export function readDesign(raw: unknown): Design | null {
   };
   for (const id of TOPS) d.features[id] = suited(stuffOf(d, id).product, d.features[id]);
   d.walls = keepWalls(d).walls;
-  for (const id of TOPS) if (!pickedBoard(d, id)) delete d.boards[id];
+  for (const id of TOPS) if (!pickedBoard(d, id)) {
+      delete d.boards[id];
+      delete d.shared[id];
+    }
   return d;
 }
 

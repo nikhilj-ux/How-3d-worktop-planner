@@ -1,5 +1,5 @@
 import { FEES, productOf, sizeName, worktopName, type Board } from "./catalogue";
-import { joinType, offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, withBoard, type Design, type FeatureId, type Stuff, type TopId } from "./design";
+import { isHeld, joinType, offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, withBoard, withFeature, withShare, type Design, type FeatureId, type OffcutPiece, type Stuff, type TopId } from "./design";
 import { CORNER_NAME, CORNERS, EDGE, FIT_NAME, JOINT_NAME, modelOf, OIL_NAME, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL } from "./features";
 import { allowance, layout, type Top } from "./layout";
 import { asTheyAre, fit, type Cut } from "./offcuts";
@@ -141,16 +141,40 @@ function bundle(m: Stuff, want: Want[], most: number): Bundle | null {
 }
 
 const known = new WeakMap<Design, Map<TopId, TopPlan>>();
-/** Worktops that share a board. Only those where the choice of board was left to us, and no offcuts are being kept. */
+/** Worktops that share a board: those held together by the offcuts kept from it, then any where the choice was left to us. */
 function shares(d: Design): Map<TopId, TopPlan> {
   const done = known.get(d);
   if (done) return done;
   const out = new Map<TopId, TopPlan>();
   known.set(d, out);
   if (d.shape === "single") return out;
-  const free = layout(d).tops.flatMap((t) => {
+  const { tops } = layout(d);
+  /** One board, the worktop it is counted with, and the others cut from it. */
+  const put = (board: Board, main: Want & { id: TopId }, others: (Want & { id: TopId })[], saves: number) => {
+    const share: Share = { tops: [main, ...others].map(({ id, length, width }) => ({ id, length, width })), saves };
+    const { rest } = fit([{ board, main, also: others }], []);
+    out.set(main.id, { ok: true, pieces: [{ length: main.length, board, cuts: cutsFor(board, main.length, main.width) }], boards: board.price, offcuts: rest, share });
+    for (const t of others) out.set(t.id, { ok: true, pieces: [{ length: t.length, board, cuts: 1 }], boards: 0, offcuts: [], share });
+  };
+  const alone = (t: Top) => {
     const stuff = stuffOf(d, t.id);
-    if (pickedBoard(d, t.id) || offcutsOf(d, t.id).length) return [];
+    const p = planTop(t.length, t.depth, stuff);
+    return p.ok ? p.boards + (wholeBoards(stuff) ? 0 : cutPrice(p.pieces)) : 0;
+  };
+  const same = (a: TopId, b: TopId) => stuffOf(d, a).product === stuffOf(d, b).product && stuffOf(d, a).thickness === stuffOf(d, b).thickness;
+  for (const t of tops) {
+    const board = pickedBoard(d, t.id);
+    const others = tops.filter((x) => d.shared[t.id]?.includes(x.id) && !out.has(x.id) && !pickedBoard(d, x.id) && !offcutsOf(d, x.id).length && same(x.id, t.id));
+    if (!board || !others.length || t.length > board.length || t.depth > board.width) continue;
+    const want = others.map((x) => ({ id: x.id, length: x.length, width: x.depth }));
+    // Sizes that no longer fit together go back to a board each.
+    if (!fit([{ board, main: { length: t.length, width: t.depth }, also: want }], []).spots) continue;
+    const cost = board.price + cutCost(cutsFor(board, t.length, t.depth)) + others.length * FEES.nextCut;
+    put(board, { id: t.id, length: t.length, width: t.depth }, want, [t, ...others].reduce((a, x) => a + alone(x), 0) - cost);
+  }
+  const free = tops.flatMap((t) => {
+    const stuff = stuffOf(d, t.id);
+    if (out.has(t.id) || pickedBoard(d, t.id) || offcutsOf(d, t.id).length) return [];
     const own = planTop(t.length, t.depth, stuff);
     if (!own.ok || own.pieces.length > 1) return [];
     return [{ id: t.id, length: t.length, width: t.depth, stuff, alone: own.boards + (wholeBoards(stuff) ? 0 : cutCost(own.pieces[0].cuts)) }];
@@ -170,12 +194,7 @@ function shares(d: Design): Map<TopId, TopPlan> {
     for (const set of [[g], ...groups.slice(i + 1).filter((h) => !(h.bits & g.bits)).map((h) => [g, h])]) if (worth(set) > worth(best)) best = set;
   });
   for (const { all, b, saves } of best) {
-    const main = all[b.main];
-    const others = all.filter((t) => t !== main);
-    const share: Share = { tops: [main, ...others].map(({ id, length, width }) => ({ id, length, width })), saves };
-    const { rest } = fit([{ board: b.board, main }], all.flatMap((t, i) => (i === b.main ? [] : [{ id: i, length: t.length, width: t.width }])));
-    out.set(main.id, { ok: true, pieces: [{ length: main.length, board: b.board, cuts: cutsFor(b.board, main.length, main.width) }], boards: b.board.price, offcuts: rest, share });
-    for (const t of others) out.set(t.id, { ok: true, pieces: [{ length: t.length, board: b.board, cuts: 1 }], boards: 0, offcuts: [], share });
+    put(b.board, all[b.main], all.filter((_, i) => i !== b.main), saves);
   }
   return out;
 }
@@ -188,7 +207,31 @@ export function sharedWith(d: Design, plan: TopPlan | undefined, id: TopId): str
 /** True when its board is already counted with another worktop. */
 export const isExtra = (plan: TopPlan | undefined, id: TopId) => !!plan?.ok && !!plan.share && plan.share.tops[0].id !== id;
 /** The boards of a plan, and what is cut from each first. */
-export const cutsOf = (plan: TopPlan, t: Top): Cut[] => (plan.ok ? plan.pieces.map((p) => ({ board: p.board, main: { length: p.length, width: t.depth } })) : []);
+export const cutsOf = (plan: TopPlan, t: Top): Cut[] => {
+  if (!plan.ok) return [];
+  if (plan.share) return [{ board: plan.pieces[0].board, main: plan.share.tops[0], also: plan.share.tops.slice(1) }];
+  return plan.pieces.map((p) => ({ board: p.board, main: { length: p.length, width: t.depth } }));
+};
+/** The worktop its board, and so any offcut, is counted with. */
+export const ownerOf = (plan: TopPlan | undefined, id: TopId): TopId => (plan?.ok && plan.share ? plan.share.tops[0].id : id);
+/** Whether the customer wants what is left of the board. One answer for every worktop that shares it. */
+export const keepsOffcut = (d: Design, plan: TopPlan | undefined, id: TopId) => (plan?.ok && plan.share ? plan.share.tops.map((x) => x.id) : [id]).some((x) => !!d.features[x].cut?.keep);
+/** Changes what happens to what is left of the board, wherever it was asked from. */
+export function withOffcuts(d: Design, t: Top, keep: boolean, custom: OffcutPiece[] | null): Design {
+  const plan = planOf(d, t);
+  if (!plan.ok) return d;
+  const owner = ownerOf(plan, t.id);
+  const others = plan.share?.tops.slice(1).map((x) => x.id) ?? [];
+  const cut = (x: Design, id: TopId, to: { keep: boolean; custom: OffcutPiece[] | null }) => withFeature(x, id, "cut", { note: "", ...x.features[id].cut, ...to });
+  const next = others.reduce((x, id) => (x.features[id].cut?.keep ? cut(x, id, { keep: false, custom: null }) : x), cut(d, owner, { keep, custom }));
+  // From the board we are looking at, so keeping an offcut never changes it.
+  if (custom && !d.features[owner].cut?.custom) {
+    if (others.length) return withShare(next, owner, plan.pieces[0].board, others);
+    return withBoard(next, owner, plan.pieces.length === 1 ? plan.pieces[0].board : null);
+  }
+  // Nothing holds them together any more, so the board is our choice again.
+  return !custom && isHeld(d, owner) ? withBoard(next, owner, null) : next;
+}
 /** True when every worktop is laminate, so we cut nothing. */
 export const allWhole = (d: Design) => layout(d).tops.every((t) => wholeBoards(stuffOf(d, t.id)));
 
@@ -232,7 +275,9 @@ export const barPrice = (brackets: 1 | 2 | 3, t: Top): number => FEES.bars.find(
 
 /** What Cut to size adds in all, as its panel says on live: the cuts, the offcuts, and everything added to those. */
 export function cutTotal(d: Design, t: Top): number {
-  const all = quote(d).groups.filter((g) => g.id === t.id);
+  // Offcuts from a shared board are listed with the worktop it is counted with, and chosen from any of them.
+  const owner = ownerOf(planOf(d, t), t.id);
+  const all = quote(d).groups.filter((g) => g.id === (g.offcut === undefined ? t.id : owner));
   return all.reduce((a, g) => a + (g.offcut === undefined ? g.lines.filter((l) => l.id === "cut") : g.lines).reduce((b, l) => b + l.price, 0) + (g.offcut === undefined ? 0 : (g.price ?? 0)), 0);
 }
 
@@ -250,7 +295,7 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planOf(d, t
       if (isExtra(plan, t.id)) return line(FEES.nextCut, `${t.length} × ${t.depth}mm | From the same board as ${topName(d, plan.share!.tops[0].id)}`, f.cut?.note);
       const kept = offcutsOf(d, t.id).length;
       // Offcuts in a custom size are priced as pieces of their own.
-      const offcut = !f.cut?.keep ? "" : kept ? ` · Offcuts kept: ${kept}` : plan.offcuts.length ? " | Offcut: Receive as it is" : "";
+      const offcut = !keepsOffcut(d, plan, t.id) ? "" : kept ? ` · Offcuts kept: ${kept}` : plan.offcuts.length ? " | Offcut: Receive as it is" : "";
       return line(cutPrice(plan.pieces), plan.pieces.filter((p) => p.cuts).map((p) => `${p.length} × ${t.depth}mm`).join(", ") + offcut, f.cut?.note);
     }
     case "edge": {

@@ -15,7 +15,6 @@ import {
   stuffOf,
   topName,
   USUAL_FRONT,
-  withBoard,
   withFeature,
   type Angle,
   type Corner,
@@ -25,6 +24,7 @@ import {
   type Hole,
   type Irregular,
   type JointType,
+  type OffcutPiece,
   type Side,
   type Sink,
   type SinkFit,
@@ -35,8 +35,8 @@ import {
 import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, modelOf, MOST_ANGLES, OIL_NAME, RADII, SERIES, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL, TOOLS } from "@/lib/features";
 import { meets } from "@/lib/joints";
 import { allowance, topIds, type Top } from "@/lib/layout";
-import { firstOffcut, fit, mostLeft, OFFCUT_MIN } from "@/lib/offcuts";
-import { allWhole, barPrice, cutsOf, isExtra, isJoined, planOf, quote, sharedWith, wholeBoards } from "@/lib/pricing";
+import { biggest, firstOffcut, fit, mostLeft, OFFCUT_MIN } from "@/lib/offcuts";
+import { allWhole, barPrice, cutsOf, isExtra, isJoined, keepsOffcut, ownerOf, planOf, quote, sharedWith, wholeBoards, withOffcuts } from "@/lib/pricing";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, least, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
 import { COVER_NAME, stripsOf, wallsOf } from "@/lib/strips";
 import { useStore, workOn, workTop } from "@/store";
@@ -375,31 +375,33 @@ function EveryTop({ id }: { id: "edge" | "bevel" | "oil" | "bar" }) {
 }
 
 function CutPanel() {
-  const { d, t, f, patch, set } = useFeature("cut");
+  const { d, t, f, set } = useFeature("cut");
   const name = useId();
   if (!f) return null;
   const plan = planOf(d, t);
   const cuts = cutsOf(plan, t);
-  const available = plan.ok && plan.offcuts.length > 0;
+  const left = plan.ok ? (plan.share ? fit(cuts, []).rest : plan.offcuts) : [];
   const shared = sharedWith(d, plan, t.id);
-  const pieces = f.keep ? (f.custom ?? []) : [];
-  const custom = f.keep && !!f.custom;
+  // What is left of a shared board belongs to one worktop, and can be chosen from any that share it.
+  const owner = ownerOf(plan, t.id);
+  const pieces = offcutsOf(d, owner);
+  const keep = keepsOffcut(d, plan, t.id);
+  const custom = keep && !!d.features[owner].cut?.custom;
+  const offcuts = (on: boolean, to: OffcutPiece[] | null) => set((x) => withOffcuts(x, t, on, to));
   const min = least(d);
   const size = (p: { length?: number; depth?: number }) =>
     set((x) => ({ ...x, sized: true, joinOk: x.joinOk.filter((j) => j !== t.id), sizes: { ...x.sizes, [t.id]: { length: p.length === undefined ? x.sizes[t.id].length : p.length + allowance(x, t.id), depth: p.depth ?? x.sizes[t.id].depth } } }));
   const found = issues(d);
   const wrong = found.filter((i) => i.step === "measure" && (i.top === t.id || i.top === "I"));
-  const misfit = found.filter((i) => i.top === t.id && i.target === "cut");
+  const misfit = found.filter((i) => i.top === owner && i.target === "cut");
   // On live, a cut that would spoil another feature is stopped here, and so is a change to an offcut that has one.
   const spoiled = found.filter((i) => i.step === "features" && i.top === t.id && i.target !== "cut");
   const most = mostLeft(cuts);
   const more = custom && fit(cuts, pieces).more;
-  const change = (id: number, p: { length?: number; width?: number }) => patch({ custom: pieces.map((x) => (x.id === id ? { ...x, ...p } : x)) });
+  const change = (id: number, p: { length?: number; width?: number }) => offcuts(true, pieces.map((x) => (x.id === id ? { ...x, ...p } : x)));
   const start = () => {
     const first = firstOffcut(cuts);
-    if (!first) return;
-    // From the board we are looking at, so keeping an offcut never changes it.
-    set((x) => withBoard(withFeature(x, t.id, "cut", { ...x.features[t.id].cut!, keep: true, custom: [{ id: 1, ...first }] }), t.id, plan.ok && plan.pieces.length === 1 ? plan.pieces[0].board : null));
+    if (first) offcuts(true, [{ id: 1, ...first }]);
   };
   const lock = custom ? "Fixed while you keep offcuts in a custom size" : undefined;
   return (
@@ -419,22 +421,22 @@ function CutPanel() {
       {d.shape !== "single" && !wrong.length && <BoardMap d={d} t={t} />}
       {shared && !wrong.length && (
         <Note>
-          {isExtra(plan, t.id) ? `This comes from the same board as ${shared}, so it only costs one more cut.` : `${shared} ${shared.includes(" and ") ? "come" : "comes"} from this board too, which costs less than a board each.`} To keep offcuts in a custom size, pick a board of its own under “Cut from”.
+          {isExtra(plan, t.id) ? `This comes from the same board as ${shared}, so it only costs one more cut.` : `${shared} ${shared.includes(" and ") ? "come" : "comes"} from this board too, which costs less than a board each.`}
         </Note>
       )}
-      {(available || custom) && !wrong.length && (
-        <Group title="Offcut Available" side={plan.ok ? plan.offcuts.map((o) => `${mm(o.length)} × ${mm(o.width)}mm`).join(", ") : undefined}>
+      {(left.length > 0 || custom) && !wrong.length && (
+        <Group title="Offcut Available" side={left.map((o) => `${mm(o.length)} × ${mm(o.width)}mm`).join(", ")}>
           <p>Do you want to receive the offcut?</p>
           <div className="grid grid-cols-2 gap-2">
-            <RadioCard name={`${name}k`} on={f.keep} onChange={() => patch({ keep: true })} title="Yes" detail="Keep offcut" />
-            <RadioCard name={`${name}k`} on={!f.keep} onChange={() => patch({ keep: false, custom: null })} title="No" detail="No, thanks" />
+            <RadioCard name={`${name}k`} on={keep} onChange={() => offcuts(true, null)} title="Yes" detail="Keep offcut" />
+            <RadioCard name={`${name}k`} on={!keep} onChange={() => offcuts(false, null)} title="No" detail="No, thanks" />
           </div>
-          {f.keep && (
+          {keep && (
             <>
               <p className="pt-2">How would you prefer to receive the offcut?</p>
               <div className="grid grid-cols-2 gap-2">
-                <RadioCard name={`${name}h`} on={!f.custom} onChange={() => patch({ custom: null })} title="As it is" detail="Receive as it is" />
-                {!shared && <RadioCard name={`${name}h`} on={custom} onChange={start} title="Custom size" detail={<span className="text-ink">{pounds(FEES.nextCut)}/cut</span>} />}
+                <RadioCard name={`${name}h`} on={!custom} onChange={() => offcuts(true, null)} title="As it is" detail="Receive as it is" />
+                <RadioCard name={`${name}h`} on={custom} onChange={start} title="Custom size" detail={<span className="text-ink">{pounds(FEES.nextCut)}/cut</span>} />
               </div>
             </>
           )}
@@ -442,13 +444,13 @@ function CutPanel() {
             <>
               <Tip>
                 Each offcut can be up to{" "}
-                {[most.length >= OFFCUT_MIN && `${mm(most.length)}mm long at full width`, most.width >= OFFCUT_MIN && `${mm(most.width)}mm wide at full length`].filter(Boolean).join(", or up to ")}. All kept offcuts must fit on the board together.
+                {(shared ? biggest(cuts).slice(0, 2).map((b) => `${mm(b.length)} × ${mm(b.width)}mm`) : [most.length >= OFFCUT_MIN && `${mm(most.length)}mm long at full width`, most.width >= OFFCUT_MIN && `${mm(most.width)}mm wide at full length`]).filter(Boolean).join(", or up to ")}. All kept offcuts must fit on the board together.
               </Tip>
               {pieces.map((p, i) => {
                 const bad = (p.length > 0 || p.width > 0) && misfit.some((x) => x.item === p.id);
                 const extras = Object.entries(p.features ?? {}).filter(([, v]) => v).length;
                 return (
-                  <Item key={p.id} title={pieces.length > 1 ? `Offcut Size ${i + 1}` : "Offcut Size"} name={`offcut ${i + 1}`} onRemove={pieces.length > 1 ? () => patch({ custom: pieces.filter((x) => x.id !== p.id) }) : undefined}>
+                  <Item key={p.id} title={pieces.length > 1 ? `Offcut Size ${i + 1}` : "Offcut Size"} name={`offcut ${i + 1}`} onRemove={pieces.length > 1 ? () => offcuts(true, pieces.filter((x) => x.id !== p.id)) : undefined}>
                     <Fields>
                       <Field label="Length" value={p.length} min={OFFCUT_MIN} bad={bad} hint={`Min. ${OFFCUT_MIN}mm`} onChange={(length) => change(p.id, { length })} />
                       <Field label="Width" value={p.width} min={OFFCUT_MIN} bad={bad} hint={`Min. ${OFFCUT_MIN}mm`} onChange={(width) => change(p.id, { width })} />
@@ -457,7 +459,7 @@ function CutPanel() {
                   </Item>
                 );
               })}
-              <More off={pieces.length >= MOST_OFFCUTS || !more} onClick={() => patch({ custom: [...pieces, { id: nextId(pieces), length: 0, width: 0 }] })}>
+              <More off={pieces.length >= MOST_OFFCUTS || !more} onClick={() => offcuts(true, [...pieces, { id: nextId(pieces), length: 0, width: 0 }])}>
                 Add another offcut
               </More>
               {pieces.length >= MOST_OFFCUTS ? (
@@ -465,7 +467,7 @@ function CutPanel() {
               ) : (
                 !more && !misfit.length && <p className="text-ink-2">No material is left on the board for another offcut.</p>
               )}
-              {!misfit.length && <Note>Each one becomes a piece of its own. Add this first, then pick the offcut to give it features.</Note>}
+              {!misfit.length && <Note>{owner === t.id ? "Each one becomes a piece of its own. Add this first, then pick the offcut to give it features." : `Each one becomes a piece of its own, listed under ${topName(d, owner)}. Add this first, then pick it there to give it features.`}</Note>}
             </>
           )}
         </Group>
