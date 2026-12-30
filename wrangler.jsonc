@@ -6,6 +6,8 @@
   "build": {
     "command": "npm run build"
   },
+  // Lets pushes to any other branch build a preview of their own.
+  "previews": {},
   "assets": {
     "directory": "./prototype/out",
     "not_found_handling": "404-page"
