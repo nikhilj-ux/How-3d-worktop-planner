@@ -140,7 +140,7 @@ export function StripsPanel() {
   const cuts = stripGroups({ ...d, trim: true }).reduce((a, g) => a + g.plan.cuts, 0);
   const behindHob = walls.some((w) => w.cover === "splashback" && d.features[w.id].hob);
   const has = (c: Cover) => walls.some((w) => w.covers.includes(c));
-  const text = [has("upstand") && "An upstand is a low strip that covers the gap at the wall.", has("splashback") && "A splashback is taller, and protects the wall.", "Only the ones in stock to match your worktop are shown."].filter(Boolean).join(" ");
+  const text = [has("upstand") && "An upstand is a low strip that covers the gap at the wall.", has("splashback") && (has("upstand") ? "A splashback is taller, and protects the wall." : "A splashback protects the wall behind your worktop."), "Only the ones in stock to match your worktop are shown."].filter(Boolean).join(" ");
   return (
     <>
       <div>
