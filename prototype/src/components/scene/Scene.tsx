@@ -48,6 +48,10 @@ export function Lights({ layout, plan }: { layout: Layout; plan: boolean }) {
   );
 }
 
+/** Millimetres between two joined boards, for show only. */
+const GAP_CHOOSING = 60;
+const GAP = 8;
+
 function Kitchen() {
   const design = useStore(workOn);
   const step = useStore((s) => s.step);
@@ -75,10 +79,12 @@ function Kitchen() {
   const top = useStore(workTop);
   const shown = useMemo(() => {
     if (step === "layout") return { ...design, features: plain() };
+    // Two boards that make one worktop are drawn apart: well apart while choosing them, and just enough to see after.
+    const apart = { ...design, gap: step === "measure" ? GAP_CHOOSING : GAP };
     const edge = design.features[top].edge;
     // A profile shows on the front as soon as it is picked, before any side is.
-    if (panel === "edge" && edge?.profile && !edge.sides.length) return withFeature(design, top, "edge", { ...edge, sides: ["face"] });
-    return design;
+    if (panel === "edge" && edge?.profile && !edge.sides.length) return withFeature(apart, top, "edge", { ...edge, sides: ["face"] });
+    return apart;
   }, [design, step, panel, top]);
   return (
     <>

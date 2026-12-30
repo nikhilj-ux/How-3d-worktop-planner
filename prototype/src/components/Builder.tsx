@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Button, Icon, LinkButton } from "@/components/ui";
 import { isProduct, pounds } from "@/lib/catalogue";
 import { layout } from "@/lib/layout";
-import { cutTotal, featureLine, quote } from "@/lib/pricing";
+import { cutTotal, featureLine, isJoined, joinPrice, planOf, quote } from "@/lib/pricing";
 import { issues, needsJoin, ready, topOf, type Issue } from "@/lib/rules";
 import { fromLink, save, settled, stepsFor, toLink, useStore, workOn, workTop, type View } from "@/store";
 import { CuttingDrawing } from "./CuttingDrawing";
@@ -244,8 +244,10 @@ function useFooter(openBasket: () => void): Footer {
       const line = featureLine(own, t, panel);
       // Nothing to add until the size is different.
       const same = panel === "cut" && !line && JSON.stringify(d.sizes) === JSON.stringify(s.before?.design.sizes);
-      const ok = ready(own.features[top], panel) && !wrong && !same;
-      const adds = panel === "cut" ? cutTotal(d, t) : (line?.price ?? 0);
+      const joined = isJoined(planOf(own, t));
+      const ok = ready(own.features[top], panel, joined) && !wrong && !same;
+      const adds = panel === "cut" ? cutTotal(d, t) : (line?.price ?? 0) + (panel === "joints" && joined ? joinPrice(own, top) : 0);
+      if (panel === "joints" && joined) return { note: "Joints in your total", big: pounds(adds), label: "Save joints", off: !ok, act: () => s.close(true), cancel: () => s.close(false) };
       return { note: "Adds to your total", big: pounds(adds), label: offcut === null ? "Add feature to worktop" : "Add to Offcut", off: !ok, act: () => s.close(true), cancel: () => s.close(false) };
     }
     if (cuts.length) return { note: "One feature needs moving", big: total, label: "Show me", act: () => fix(cuts[0]) };

@@ -2,10 +2,10 @@
 // Millimetres are measured the way customers type them: from the left end, and from the back edge.
 // The first half works in millimetres, the second in screen pixels. No React in here.
 import type { Corner, Design, FeatureId, Side, TopId } from "./design";
-import { TOP_NAME } from "./design";
+import { joinType, TOP_NAME } from "./design";
 import { boardSeams, DOWEL, fixings, meets, POCKET, seamOf, type Seam } from "./joints";
 import type { Top } from "./layout";
-import { barsAt, barSpan, outline, type Piece } from "./outline";
+import { barsAt, barSpan, outline, taperAt, type Piece } from "./outline";
 import { featureLine, ORDER, planOf } from "./pricing";
 import { boxOf, jointAt, tapPoint } from "./rules";
 
@@ -43,6 +43,8 @@ export interface Dashed {
 export interface Drawing {
   /** Which piece it is: a worktop, "A", or an offcut from it, "A.1". */
   key: string;
+  /** Which of its two boards, counted from 1, when it takes two. */
+  board?: number;
   top: TopId;
   length: number;
   depth: number;
@@ -187,7 +189,7 @@ export function drawing(d: Design, tops: Top[], t: Top, key: string = t.id): Dra
     });
 
   if (num.bar) {
-    const bars = barsAt(t, sure.features[t.id]);
+    const bars = barsAt(sure, t);
     under.push({ id: "bar", shapes: bars.map((x) => {
         const [a, b] = barSpan(t, f, x);
         return ([[x - 25, a], [x + 25, a], [x + 25, b], [x - 25, b]] as P[]).map(flip);
@@ -223,7 +225,7 @@ export function drawing(d: Design, tops: Top[], t: Top, key: string = t.id): Dra
   }
   const u = jointAt(planOf(d, t));
   if (u !== null) {
-    under.push({ id: null, shapes: boardSeams(t, u).flatMap((s) => halves(s, "standard")) });
+    under.push({ id: null, shapes: boardSeams(t, u).flatMap((s) => halves(s, joinType(d, t.id))) });
     marks.push({ id: null, n: "", text: "Two boards join here", dims: [{ side: "bottom", stops: [0, u, L] }], box: { x: u - 95, y: D / 2 - 1, w: 190, h: 2 }, beside: true });
   }
   for (const id of ["edge", "bevel"] as const)
@@ -241,6 +243,69 @@ export function drawing(d: Design, tops: Top[], t: Top, key: string = t.id): Dra
       }
 
   return { key, top: t.id, length: L, depth: D, pieces: outline(sure, t), marks, lines, under, edges, joins, ghost: !!(num.angled || num.ellipse || num.radius) };
+}
+
+/**
+ * The drawings of a worktop, one for each board it is made from. The workshop cuts boards, so everything is measured from
+ * the left of the board it is on.
+ */
+export function drawings(d: Design, tops: Top[], t: Top, key: string = t.id): Drawing[] {
+  const whole = drawing(d, tops, t, key);
+  const u = jointAt(planOf(d, t));
+  if (u === null) return [whole];
+  const f = d.features[t.id];
+  const D = t.depth;
+  return ([[0, u], [u, t.length]] as const).map(([from, to], i): Drawing => {
+    const L = to - from;
+    const right = i === 1;
+    const on = (x: number) => (right ? x >= u : x < u);
+    const move = ([x, y]: P): P => [x - from, y];
+    const marks: Mark[] = [];
+    for (const m of whole.marks) {
+      // The line where they join, long edges and long tapers belong to both boards, and are measured again below.
+      const angle = m.id === "angled" && !m.later && m.dims.some((x) => x.side === "left" || x.side === "right");
+      if (!m.id || angle || !on(m.box.x + m.box.w / 2 - (right ? 0 : 0.01))) continue;
+      if ((m.id === "edge" || m.id === "bevel") && !m.box.h && m.box.x > 0 && m.box.x < t.length) continue;
+      const across = (x: Dim): Dim => ({ ...x, stops: x.stops.flatMap((s, j) => (right && !j && !s ? [0] : [s - from])) });
+      marks.push({
+        ...m,
+        box: { ...m.box, x: m.box.x - from },
+        dims: m.dims.map((x) => (x.side === "top" || x.side === "bottom" ? across(x) : { ...x, side: m.box.x + m.box.w / 2 - from <= L / 2 ? "left" : "right" })),
+      });
+    }
+    const edges = whole.edges.filter((e) => e.side === "back" || e.side === "face" || (e.side === "right") === right);
+    for (const e of edges)
+      if (e.side === "back" || e.side === "face") marks.push({ id: e.id, n: whole.marks.find((m) => m.id === e.id)!.n, dims: [], box: { x: L * 0.3, y: e.side === "back" ? 0 : D, w: 0, h: 0 }, beside: true });
+    // A taper along the front or back runs across both boards, so each says how much is gone at both of its ends.
+    for (const side of ["back", "face"] as const) {
+      const cut = f.angled?.items.find((a) => !a.later && a.edge === side && a.corner);
+      if (!cut) continue;
+      const all = f.angled!.items;
+      const n = whole.marks.filter((m) => m.id === "angled")[all.indexOf(cut)].n;
+      const gone = [from, to].map((x) => taperAt(t, f, side, x));
+      const dims = gone.flatMap((g, e): Dim[] => (g < 0.5 ? [] : [{ side: e ? "right" : "left", stops: side === "back" ? [0, g] : [D - g, D] }]));
+      const mid = (gone[0] + gone[1]) / 2;
+      marks.push({ id: "angled", n, text: "Angled cut", dims, box: { x: L / 2, y: side === "back" ? mid : D - mid, w: 1, h: 1 }, beside: true });
+    }
+    // The curve of an end shows on one board only.
+    const middle = (pts: P[]) => pts.reduce((a, p) => a + p[0], 0) / pts.length;
+    return {
+      ...whole,
+      board: i + 1,
+      length: L,
+      pieces: whole.pieces.filter((p) => on(middle(p.outer.pts))).map((p) => ({ outer: { ...p.outer, pts: p.outer.pts.map(move) }, holes: p.holes.map((h) => ({ ...h, pts: h.pts.map(move) })) })),
+      marks,
+      lines: whole.lines.filter((l) => on(middle(l.pts))).map((l) => ({ ...l, pts: l.pts.map(move) })),
+      under: whole.under.map((x) => ({ ...x, shapes: x.shapes.filter((p) => on(middle(p))).map((p) => p.map(move)) })).filter((x) => x.shapes.length),
+      edges,
+      joins: [
+        ...whole.joins
+          .filter((j) => (j.side === "bottom" ? j.from < to && j.to > from : (j.side === "right") === right))
+          .map((j) => (j.side === "bottom" ? { ...j, from: Math.max(from, j.from) - from, to: Math.min(to, j.to) - from } : j)),
+        { side: right ? "left" : "right", from: 0, to: D, text: `Joins board ${right ? 1 : 2}` },
+      ],
+    };
+  });
 }
 
 // ---------- on the page, in pixels ----------

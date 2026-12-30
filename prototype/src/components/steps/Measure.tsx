@@ -2,12 +2,13 @@
 import { useId, useState } from "react";
 import { Choice, Field, Fields, Heading, LinkButton, Note, Problem, RadioCard } from "@/components/ui";
 import { mm, pounds, productOf, sizeName, thicknesses, worktopName, type Board, type Product, type Thickness } from "@/lib/catalogue";
-import { apart, isMixed, offcutsOf, pickedBoard, stuffOf, topName, withBoard, withFeature, withThickness, type Design, type TopId } from "@/lib/design";
+import { apart, isMixed, joinType, offcutsOf, pickedBoard, stuffOf, topName, withBoard, withFeature, withJoin, withThickness, type TopId } from "@/lib/design";
 import { allowance, layout, nameTogether, topIds, type Top } from "@/lib/layout";
-import { allWhole, bestSaving, isExtra, planOf, quote, sharedWith, wholeBoards } from "@/lib/pricing";
+import { JOINT_NAME } from "@/lib/features";
+import { allWhole, bestSaving, cutPrice, isExtra, isJoined, joinPrice, joinWays, longestBoard, planTop, quote, sharedWith, wholeBoards } from "@/lib/pricing";
 import { issues, least, needsJoin } from "@/lib/rules";
 import { useStore } from "@/store";
-import { BoardMap, CutFrom } from "./CutFrom";
+import { BoardMap, CutFrom, PairList } from "./CutFrom";
 
 function hint(t: Top, matches: boolean, shape: string, whole: boolean, kind: Product["kind"]) {
   if (whole) return `Fitted size ${mm(t.length)} × ${mm(t.depth)}mm.${matches ? "" : " Your fitter cuts it from a whole board."}`;
@@ -96,7 +97,8 @@ export function MeasureStep({ small }: { small: boolean }) {
   const size = (id: TopId, p: { length?: number; depth?: number }) =>
     set((x) => {
       const next = { ...x, sized: true, sizes: { ...x.sizes, [id]: { ...x.sizes[id], ...p } }, joinOk: x.joinOk.filter((j) => j !== id) };
-      return offcutsOf(x, id).length ? next : withBoard(next, id, null);
+      const fresh = x.joins[id] ? withJoin(next, id, { at: null }) : next;
+      return offcutsOf(x, id).length ? fresh : withBoard(fresh, id, null);
     });
   // Picking a board starts again from the whole of it.
   const pickBoard = (id: TopId, length: number, width: number) =>
@@ -115,14 +117,20 @@ export function MeasureStep({ small }: { small: boolean }) {
 
   const card = (t: Top) => {
     const wrong = found.filter((i) => i.top === t.id);
-    const join = joins.find((j) => j.top === t.id);
     const s = d.sizes[t.id];
     const isle = t.free;
     const min = least(d);
     const picked = pickedBoard(d, t.id);
     const product = productFor(t.id);
     const { thickness } = stuffOf(d, t.id);
-    const guide = wholeBoards(stuffOf(d, t.id));
+    const stuff = stuffOf(d, t.id);
+    const guide = wholeBoards(stuff);
+    const plan = q.plans[t.id];
+    // Every way to make it from two boards, once it is longer than one.
+    const longest = longestBoard(t.depth, stuff);
+    const ways = !stockSize && !wrong.length && isJoined(plan) ? joinWays(t.length, t.depth, stuff).slice(0, 3) : [];
+    const one = planTop(longest, t.depth, stuff);
+    const shorter = one.ok ? one.boards + (guide ? 0 : cutPrice(one.pieces)) : 0;
     return (
       <section key={t.id} onFocus={() => pickTop(t.id)} className="space-y-2.5">
         {!small && !single && (
@@ -135,38 +143,44 @@ export function MeasureStep({ small }: { small: boolean }) {
           <StockPicker t={t} picked={picked} product={product} thickness={thickness} onPick={(l, w) => pickBoard(t.id, l, w)} />
         ) : (
           <Fields>
-            <Field label="Length" value={s.length} min={min.length + allowance(d, t.id)} hint={isle ? `Min. ${min.length}mm` : "The whole wall"} bad={!!join || wrong.some((i) => i.field === "length")} onChange={(length) => size(t.id, { length })} />
+            <Field label="Length" value={s.length} min={min.length + allowance(d, t.id)} hint={isle ? `Min. ${min.length}mm` : "The whole wall"} bad={wrong.some((i) => i.field === "length")} onChange={(length) => size(t.id, { length })} />
             <Field label="Width" value={s.depth} min={min.depth} hint={isle ? `Min. ${min.depth}mm` : "Front to back"} bad={wrong.some((i) => i.field === "depth")} onChange={(depth) => size(t.id, { depth })} />
           </Fields>
         )}
-        {!stockSize && !guide && !join && wrong.every((i) => i.title.startsWith("Cut to size")) && <CutFrom d={d} t={t} />}
-        {wrong.length === 0 && !join && <p className="text-ink-2">{stockSize && picked && (picked.length !== t.length || picked.width !== t.depth) ? `Cut to ${mm(t.length)} × ${mm(t.depth)}mm from this board.` : hint(t, isStock(t.id), d.shape, guide, product.kind)}</p>}
+        {!stockSize && !guide && !isJoined(plan) && wrong.every((i) => i.title.startsWith("Cut to size")) && <CutFrom d={d} t={t} />}
+        {wrong.length === 0 && !isJoined(plan) && <p className="text-ink-2">{stockSize && picked && (picked.length !== t.length || picked.width !== t.depth) ? `Cut to ${mm(t.length)} × ${mm(t.depth)}mm from this board.` : hint(t, isStock(t.id), d.shape, guide, product.kind)}</p>}
         {wrong.map((i) => (
           <Problem key={i.title} issue={i} />
         ))}
-        {join && (
-          <div role="group" aria-label={`${topName(d, t.id)} is too long for one board`} className="space-y-2.5">
-            <p role="alert" className="text-bad">
-              This is {mm(join.over)}mm longer than our longest {thickness}mm {product.name.replace(/ (Laminate )?Worktop$/, "")} board.
-            </p>
-            <RadioCard
-              name={`join-${t.id}`}
-              on
-              onChange={() => {}}
-              title="Join two pieces"
-              detail={`${join.plan.pieces.map((p) => `${mm(p.length)}mm`).join(" and ")}, with one joint${guide ? " made by your fitter" : ""}`}
-              side={guide ? undefined : "+£74.00"}
-            />
-            <RadioCard
-              name={`join-${t.id}`}
-              on={false}
-              onChange={() => size(t.id, { length: join.longest + allowance(d, t.id) })}
-              title={`Shorten it to ${mm(join.longest)}mm`}
-              detail="One piece, with no joint"
-            />
-          </div>
+        {ways.length > 0 && plan?.ok && (
+          <fieldset className="space-y-2">
+            <legend className="mb-2">
+              Our longest {thickness}mm {product.name.replace(/ (Laminate )?Worktop$/, "")} board{t.depth < 700 ? "" : " this wide"} is {longest / 1000}M, so this needs two.
+            </legend>
+            {ways.map(({ pieces }, i) => {
+              const [p, q2] = pieces;
+              const on = [p.length, q2.length].includes(plan.pieces[0].length);
+              const cutting = guide ? 0 : cutPrice(pieces);
+              return (
+                <RadioCard
+                  key={i}
+                  name={`join-${t.id}`}
+                  on={on}
+                  onChange={() => set((x) => withJoin(x, t.id, { at: p.length }))}
+                  title={`Join ${p.board.length === q2.board.length ? `two ${p.board.length / 1000}M boards` : `a ${p.board.length / 1000}M and a ${q2.board.length / 1000}M board`}`}
+                  side={pounds(p.board.price + q2.board.price + cutting + (guide ? 0 : joinPrice(d, t.id)))}
+                />
+              );
+            })}
+            <RadioCard name={`join-${t.id}`} on={false} onChange={() => size(t.id, { length: longest + allowance(d, t.id) })} title={`Shorten it to ${mm(longest)}mm`} detail="One board, with no joint" side={pounds(shorter)} />
+            <div className="rounded-lg bg-soft p-3 text-[13px]">
+              <PairList boards={plan.pieces} />
+              {!guide && cutPrice(plan.pieces) > 0 && <Row name="Cutting" price={pounds(cutPrice(plan.pieces))} />}
+              <Row name={guide ? "Joint, made by your fitter" : `${JOINT_NAME[joinType(d, t.id)]}, both sides`} price={guide ? "" : pounds(joinPrice(d, t.id))} />
+            </div>
+            {plan.pieces[0].length !== plan.pieces[1].length && <LinkButton onClick={() => set((x) => withJoin(x, t.id, { at: plan.pieces[1].length }))}>Swap the boards round</LinkButton>}
+          </fieldset>
         )}
-        {!join && planHasJoint(t, d) && <p className="text-ink-2">Made in two pieces, with one joint.</p>}
       </section>
     );
   };
@@ -226,10 +240,12 @@ export function MeasureStep({ small }: { small: boolean }) {
   );
 }
 
-const planHasJoint = (t: Top, d: Design) => {
-  const p = planOf(d, t);
-  return p.ok && p.pieces.length > 1;
-};
+const Row = ({ name, price }: { name: string; price: string }) => (
+  <p className="mt-1.5 flex justify-between gap-3 text-ink-2">
+    <span>{name}</span>
+    <span>{price}</span>
+  </p>
+);
 const listNames = (n: string[]) => {
   const s = n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}` : n[0];
   return s[0].toUpperCase() + s.slice(1);

@@ -6,6 +6,7 @@ import { numbers } from "@/lib/drawing";
 import { layout } from "@/lib/layout";
 import { allWhole, quote } from "@/lib/pricing";
 import { pointAt, useStore } from "@/store";
+import { PairList } from "./CutFrom";
 
 export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: () => void }) {
   const d = useStore((s) => s.design);
@@ -36,12 +37,17 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
                 {g.title}
                 {mixed && g.worktop && g.offcut === undefined && <span className="block text-sm font-normal">{g.worktop}</span>}
                 {g.from && <span className="block text-sm font-normal text-ink-2">{g.from}</span>}
-                {g.size && <span className="block text-sm font-normal text-ink-2">
+                {g.size && !g.pair && <span className="block text-sm font-normal text-ink-2">
                     {g.offcut === undefined ? "Main cut" : "Additional cut"}: {g.size}
                   </span>}
               </h2>
               {g.price !== null && <span className="font-semibold">{pounds(g.price)}</span>}
             </div>
+            {g.pair && (
+              <div className="mt-2 text-sm">
+                <PairList boards={g.pair} />
+              </div>
+            )}
             <ul className="mt-1.5">
               {g.lines.map((l, i) => {
                 const n = l.id && num[l.id];

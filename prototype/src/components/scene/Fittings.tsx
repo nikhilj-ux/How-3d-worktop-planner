@@ -103,7 +103,8 @@ function Grooves({ top, x, y, long, wide, z }: { top: Top; x: number; y: number;
 }
 
 function Bars({ top, f }: { top: Top; f: Features }) {
-  return barsAt(top, f).map((x) => {
+  const d = useStore(workOn);
+  return barsAt(d, top).map((x) => {
     const [a, b] = barSpan(top, f, x);
     return (
       <mesh key={x} position={[x * M, ((a + b) / 2) * M, 0.0028]}>

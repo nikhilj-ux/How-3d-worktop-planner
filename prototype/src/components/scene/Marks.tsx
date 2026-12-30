@@ -87,8 +87,10 @@ export function SizeMarks({ design, layout, found }: { design: Design; layout: L
           {!small && <Dim a={point(t, end, 0, y)} b={point(t, end, t.depth, y)} label={`${mm(t.depth)}mm`} bad={badDep} />}
           {j !== null && (
             <>
-              <Line points={[point(t, j, 0, y + 0.002), point(t, j, t.depth, y + 0.002)]} color={GREEN} lineWidth={2} dashed dashSize={0.05} gapSize={0.04} />
-              <Label kind="pin" at={point(t, j, t.depth * 0.5, y)} text="Joint" />
+              <Line points={[point(t, j, -60, y + 0.002), point(t, j, t.depth + 60, y + 0.002)]} color={GREEN} lineWidth={2} dashed dashSize={0.05} gapSize={0.04} />
+              {[[0, j], [j, t.length]].map(([a, b], i) => (
+                <Label key={i} kind="pin" at={point(t, (Math.max(a, i ? 0 : t.metLeft) + b) / 2, t.depth / 2, y)} text={small ? `Board ${i + 1}` : `Board ${i + 1}, ${mm(b - a)}mm`} move="down" />
+              ))}
             </>
           )}
         </group>
@@ -107,6 +109,9 @@ export function FeaturePins({ design, layout, found }: { design: Design; layout:
     const kind = (k: string, item?: number) => (found.some((i) => i.top === t.id && i.target === k && (item === undefined || i.item === item)) ? "bad" : "pin");
     const pin = (key: string, k: "bad" | "pin", u: number, v: number, up: number, text: string, group?: { key: string; name: string; n?: number }) =>
       out.push(<Label key={t.id + key} kind={k} at={point(t, u, v, y + up)} text={text} move="up" group={group} />);
+    // Two boards that make one worktop, numbered as they are in the list.
+    const j = jointAt(planOf(design, t));
+    if (j !== null) [[0, j], [j, t.length]].forEach(([a, b], i) => pin(`b${i}`, "pin", (a + b) / 2, t.depth * 0.3, 0.02, `Board ${i + 1}`));
     for (const k of ["sink", "hob"] as const) {
       const c = boxOf(design, t, k);
       if (c) pin(k, kind(k), c.left + c.w / 2, t.depth - c.back - c.d / 2, k === "sink" ? 0.02 : 0.16, `${k === "sink" ? "Sink" : "Hob"}${f[k]!.later ? ", to confirm" : ""}`);
@@ -227,7 +232,7 @@ export function PlacingMarks({ design, layout, found }: { design: Design; layout
       </>
     );
   if (panel === "bar")
-    return barsAt(t, f).map((x) => {
+    return barsAt(design, t).map((x) => {
       const [a, b] = barSpan(t, f, x);
       return <group key={x}>{lines([[x - 25, a], [x + 25, a], [x + 25, b], [x - 25, b], [x - 25, a]].map(([u, v]) => point(t, u, v, y)), false)}</group>;
     });

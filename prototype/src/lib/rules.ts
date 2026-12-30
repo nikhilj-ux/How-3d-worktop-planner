@@ -234,6 +234,7 @@ function shapeIssues(d: Design, top: Top): Issue[] {
         break;
       }
     }
+  const seam = f.irregular ? jointAt(planOf(d, top)) : null;
   f.irregular?.items.forEach((c, i) => {
     if (c.later) return;
     const it = { ...base, target: "irregular" as FeatureId, item: c.id };
@@ -246,6 +247,7 @@ function shapeIssues(d: Design, top: Top): Issue[] {
     const wide = c.shape === "circle" ? c.left > top.length : c.left + c.w > top.length;
     const deep = c.shape === "circle" ? c.back > top.depth : c.back + c.d > top.depth;
     if (wide || deep) out.push({ ...it, field: wide ? "left" : "back", title: `Cut-out ${n}: move it or reduce its size so it stays within the piece's ${wide ? "length" : "width"}` });
+    if (seam !== null && b.left < seam + JOIN_GAP && b.left + b.w > seam - JOIN_GAP) out.push({ ...it, field: "left", title: `Cut-out ${n}: must sit at least ${JOIN_GAP}mm from the joint` });
     for (const what of ["sink", "hob"] as const) {
       const o = boxOf(d, top, what);
       if (o && b.left < o.left + o.w && b.left + b.w > o.left && b.back < o.back + o.d && b.back + b.d > o.back)
@@ -262,7 +264,7 @@ function shapeIssues(d: Design, top: Top): Issue[] {
 }
 
 /** True when every choice this feature needs has been made. Live turns its button on then. */
-export function ready(f: Features, id: FeatureId): boolean {
+export function ready(f: Features, id: FeatureId, joined = false): boolean {
   switch (id) {
     case "cut":
       return true;
@@ -285,7 +287,8 @@ export function ready(f: Features, id: FeatureId): boolean {
     case "holes":
       return !!f.holes?.items.length;
     case "joints":
-      return !!f.joints?.type && f.joints.spots.length > 0;
+      // Two boards that make one worktop are joined already. Joining it to another worktop is extra.
+      return (joined && !f.joints?.type) || (!!f.joints?.type && f.joints.spots.length > 0);
     case "irregular":
       return !!f.irregular?.items.length;
     case "angled":

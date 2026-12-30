@@ -130,6 +130,10 @@ export interface Design {
   islandAt: { x: number; z: number } | null;
   /** Worktops the customer agreed to have in two pieces. */
   joinOk: TopId[];
+  /** For a worktop made from two boards: how they are joined, and how far along from the left when the customer chose. */
+  joins: Partial<Record<TopId, { at: number | null; type: JointType }>>;
+  /** Only while drawing: how far apart to show two boards that are joined. */
+  gap?: number;
   features: Record<TopId, Features>;
   /** Not on the live builder. */
   upstands: boolean;
@@ -192,6 +196,7 @@ export const newDesign = (): Design => ({
   sized: false,
   islandAt: null,
   joinOk: [],
+  joins: {},
   features: plain(),
   upstands: false,
 });
@@ -228,6 +233,9 @@ export function pickedBoard(d: Design, id: TopId): Board | null {
   const { product, thickness } = stuffOf(d, id);
   return productOf(product).boards.find((x) => x.inStock && x.thickness === thickness && x.length === b.length && x.width === b.width) ?? null;
 }
+/** How two boards that make one worktop are joined. Connector bolts, unless they chose something else. */
+export const joinType = (d: Design, id: TopId): JointType => d.joins[id]?.type ?? "standard";
+export const withJoin = (d: Design, id: TopId, p: Partial<{ at: number | null; type: JointType }>): Design => ({ ...d, joins: { ...d.joins, [id]: { at: d.joins[id]?.at ?? null, type: joinType(d, id), ...p } } });
 export const withBoard = (d: Design, id: TopId, b: { length: number; width: number } | null): Design => {
   const boards = { ...d.boards };
   if (b) boards[id] = { length: b.length, width: b.width };
@@ -262,6 +270,7 @@ export function offcutDesign(d: Design, id: TopId, offcut: number): Design | nul
     island: false,
     islandAt: null,
     joinOk: [],
+    joins: {},
     upstands: false,
     boards: {},
     sizes: { ...d.sizes, A: { length: Math.max(1, o.length), depth: Math.max(1, o.width) } },
@@ -309,7 +318,7 @@ export const withThickness = (d: Design, thickness: Thickness, id: TopId): Desig
   keepBoards(d.other && apart(d) === id ? { ...d, other: { ...d.other, thickness }, joinOk: d.joinOk.filter((x) => x !== id) } : { ...d, thickness, joinOk: [] });
 export function withShape(d: Design, shape: Shape): Design {
   if (shape === d.shape) return d;
-  const next = { ...d, shape, island: d.island && shape !== "galley" && shape !== "single", islandAt: null, joinOk: [], boards: {} };
+  const next = { ...d, shape, island: d.island && shape !== "galley" && shape !== "single", islandAt: null, joinOk: [], joins: {}, boards: {} };
   // The island's material is not the second wall's.
   return refit(apart(next) && apart(next) !== apart(d) ? { ...next, other: null } : next);
 }
@@ -396,7 +405,7 @@ function readFeatures(raw: unknown): Features {
   const holes = get("holes") as Raw | null;
   if (holes) f.holes = { note: text(holes.note), items: list(holes.items).map((x, i) => ({ id: i + 1, left: size(x.left), back: size(x.back), dia: size(x.dia, 35), later: later(x) })) };
   const joints = get("joints") as Raw | null;
-  if (joints) f.joints = { note: text(joints.note), type: one(joints.type, ["standard", "cookie", "combo"] as const, "standard"), spots: some(joints.spots, SPOTS) };
+  if (joints) f.joints = { note: text(joints.note), type: joints.type ? one(joints.type, ["standard", "cookie", "combo"] as const, "standard") : null, spots: some(joints.spots, SPOTS) };
   const irr = get("irregular") as Raw | null;
   if (irr)
     f.irregular = {
@@ -429,6 +438,11 @@ export function readDesign(raw: unknown): Design | null {
     sizes[t] = { length: num(s.length, 1, 9999, dflt[t].length), depth: num(s.depth, 1, 9999, dflt[t].depth) };
   }
   const at = o.islandAt ? obj(o.islandAt) : null;
+  const joins: Design["joins"] = {};
+  for (const t of TOPS) {
+    const j = obj(obj(o.joins)[t]);
+    if (j.type) joins[t] = { at: typeof j.at === "number" ? size(j.at) : null, type: one(j.type, ["standard", "cookie", "combo"] as const, "standard") };
+  }
   const boards: Design["boards"] = {};
   for (const t of TOPS) {
     const b = obj(obj(o.boards)[t]);
@@ -446,6 +460,7 @@ export function readDesign(raw: unknown): Design | null {
     sized: o.sized === true,
     islandAt: at ? { x: num(at.x, -9999, 9999, 0), z: num(at.z, -9999, 9999, 0) } : null,
     joinOk: some(o.joinOk, TOPS),
+    joins,
     features: { A: readFeatures(f.A), B: readFeatures(f.B), C: readFeatures(f.C), I: readFeatures(f.I) },
     upstands: o.upstands === true,
   };

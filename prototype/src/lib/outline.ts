@@ -145,12 +145,19 @@ export const barSpan = (t: Top, f: Features, x: number): [number, number] => {
   return [most("face") + 50, t.depth - most("back") - 50];
 };
 
+/** Clear of the bolts, which reach 92mm in from the joint. */
+const OFF_JOINT = 150;
+
 /** Steel bars let into the underside, from front to back. */
-export function barsAt(t: Top, f: Features) {
+export function barsAt(d: Design, t: Top) {
+  const f = d.features[t.id];
   const a = trimFor(f, "left") + 90;
   const b = t.length - trimFor(f, "right") - 90;
   const n = f.bar?.brackets ?? 0;
-  return n === 1 ? [(a + b) / 2] : n === 2 ? [a, b] : n === 3 ? [a, (a + b) / 2, b] : [];
+  const bars = n === 1 ? [(a + b) / 2] : n === 2 ? [a, b] : n === 3 ? [a, (a + b) / 2, b] : [];
+  // A bar cannot sit across the joint between two boards, so it goes to one side.
+  const j = n ? jointAt(planOf(d, t)) : null;
+  return j === null ? bars : bars.map((x) => (Math.abs(x - j) < OFF_JOINT ? (x <= j ? j - OFF_JOINT : j + OFF_JOINT) : x));
 }
 
 /**
@@ -208,7 +215,8 @@ export function outline(d: Design, t: Top): Piece[] {
     const j = jointAt(planOf(d, t));
     if (j !== null) {
       const half = (a: number, b: number) => pc.intersection(shape, [ring([[a, -10], [b, -10], [b, D + 10], [a, D + 10]])]);
-      shape = [...half(-10, j), ...half(j, L + 10)];
+      const gap = (d.gap ?? 0) / 2;
+      shape = [...half(-10, j - gap), ...half(j + gap, L + 10)];
     }
   } catch {
     // Never lose the worktop over one awkward cut.

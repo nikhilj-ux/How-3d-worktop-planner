@@ -1,5 +1,5 @@
 import { FEES, productOf, sizeName, worktopName, type Board, type Upstand } from "./catalogue";
-import { offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, withBoard, type Design, type FeatureId, type Stuff, type TopId } from "./design";
+import { joinType, offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, withBoard, type Design, type FeatureId, type Stuff, type TopId } from "./design";
 import { CORNER_NAME, CORNERS, EDGE, FIT_NAME, JOINT_NAME, modelOf, OIL_NAME, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL } from "./features";
 import { allowance, layout, type Top } from "./layout";
 import { asTheyAre, fit, type Cut } from "./offcuts";
@@ -32,8 +32,11 @@ export const wholeBoards = (m: Stuff) => productOf(m.product).kind === "laminate
 
 const cutsFor = (b: Board, length: number, depth: number) => (b.length !== length ? 1 : 0) + (b.width !== depth ? 1 : 0);
 
+/** What cutting costs on live: £17.95 for the first cut on a board, then £12.50 for each one after. */
+const cutCost = (cuts: number) => (cuts ? FEES.firstCut + (cuts - 1) * FEES.nextCut : 0);
+
 function bestBoard(length: number, depth: number, m: Stuff): Board | null {
-  const cost = (b: Board) => b.price + (wholeBoards(m) ? 0 : cutsFor(b, length, depth) * FEES.nextCut);
+  const cost = (b: Board) => b.price + (wholeBoards(m) ? 0 : cutCost(cutsFor(b, length, depth)));
   const fits = stock(m).filter((b) => b.length >= length && b.width >= depth);
   return fits.sort((a, b) => cost(a) - cost(b) || a.length * a.width - b.length * b.width)[0] ?? null;
 }
@@ -42,8 +45,30 @@ export function longestBoard(depth: number, m: Stuff): number {
   return Math.max(0, ...stock(m).filter((b) => b.width >= depth).map((b) => b.length));
 }
 
-/** The boards for one size. With a board the customer picked, it is cut from that one, whether or not another is cheaper. */
-export function planTop(length: number, depth: number, m: Stuff, picked: Board | null = null): TopPlan {
+/** Every way to make a worktop from two boards, cheapest first. The whole board comes first, then what is left. */
+export function joinWays(length: number, depth: number, m: Stuff): { pieces: [Piece, Piece]; cost: number }[] {
+  const all: { pieces: [Piece, Piece]; cost: number }[] = [];
+  const cost = (p: Piece) => p.board.price + (wholeBoards(m) ? 0 : cutCost(p.cuts));
+  for (const first of new Set(stock(m).filter((b) => b.width >= depth).map((b) => b.length))) {
+    if (length - first < MIN_PIECE) continue;
+    const [a, b] = [first, length - first].map((len) => {
+      const board = bestBoard(len, depth, m);
+      return board && { length: len, board, cuts: cutsFor(board, len, depth) };
+    });
+    if (!a || !b) continue;
+    all.push({ pieces: [a, b], cost: cost(a) + cost(b) });
+  }
+  all.sort((a, b) => a.cost - b.cost || b.pieces[0].length - a.pieces[0].length);
+  // 4M and 2M is the same pair of boards as 2M and 4M, so it is offered once.
+  const boards = (w: (typeof all)[number]) => w.pieces.map((p) => p.board.length * 10000 + p.board.width).sort().join();
+  return all.filter((w, i) => all.findIndex((x) => boards(x) === boards(w)) === i);
+}
+
+/**
+ * The boards for one size. With a board the customer picked, it is cut from that one, whether or not another is cheaper.
+ * `at` is where they want two boards to join, from the left.
+ */
+export function planTop(length: number, depth: number, m: Stuff, picked: Board | null = null, at: number | null = null): TopPlan {
   const longest = longestBoard(depth, m);
   const deepest = Math.max(0, ...stock(m).map((b) => b.width));
   if (!longest) return { ok: false, why: "too-deep", longest, deepest };
@@ -60,17 +85,10 @@ export function planTop(length: number, depth: number, m: Stuff, picked: Board |
   if (picked && picked.length >= length && picked.width >= depth) return done([{ length, board: picked, cuts: cutsFor(picked, length, depth) }]);
   if (length <= longest) return done([piece(length)!]);
 
-  // Two pieces: the first is a whole board, the second is what is left. Cheapest pair wins.
-  let best: { pieces: Piece[]; cost: number } | null = null;
-  const firsts = new Set(stock(m).filter((b) => b.width >= depth).map((b) => b.length));
-  for (const first of firsts) {
-    const rest = length - first;
-    if (rest < MIN_PIECE || rest > longest) continue;
-    const pieces = [piece(first)!, piece(rest)!];
-    const cost = pieces.reduce((a, p) => a + p.board.price + (wholeBoards(m) ? 0 : p.cuts * FEES.nextCut), 0);
-    if (!best || cost < best.cost) best = { pieces, cost };
-  }
-  return best ? done(best.pieces) : { ok: false, why: "too-long", longest, deepest };
+  const ways = joinWays(length, depth, m).map((w) => w.pieces);
+  const asked = ways.find((w) => w[0].length === at) ?? ways.map(([a, b]) => [b, a]).find((w) => w[0].length === at);
+  const best = asked ?? ways[0];
+  return best ? done(best) : { ok: false, why: "too-long", longest, deepest };
 }
 
 /** The boards for one worktop of a design. */
@@ -78,13 +96,15 @@ export const planOf = (d: Design, t: Top): TopPlan => {
   const m = stuffOf(d, t.id);
   // An offcut is cut already.
   if (d.offcut) return { ok: true, pieces: [{ length: t.length, board: { length: t.length, width: t.depth, thickness: m.thickness, price: 0, inStock: true }, cuts: 0 }], boards: 0, offcuts: [] };
-  return shares(d).get(t.id) ?? planTop(t.length, t.depth, m, pickedBoard(d, t.id));
+  return shares(d).get(t.id) ?? planTop(t.length, t.depth, m, pickedBoard(d, t.id), d.joins[t.id]?.at);
 };
+/** True when it takes two boards, joined end to end. */
+export const isJoined = (plan: TopPlan | undefined) => !!plan?.ok && plan.pieces.length > 1;
 
 // ---------- one board for several worktops, as the cut-list calculator works it out ----------
 
-/** What cutting costs on live: £17.95 for the first cut on a board, then £12.50 for each one after. */
-const cutCost = (cuts: number) => (cuts ? FEES.firstCut + (cuts - 1) * FEES.nextCut : 0);
+/** Cutting for each board, added up. */
+export const cutPrice = (pieces: Piece[]) => pieces.reduce((a, p) => a + cutCost(p.cuts), 0);
 type Want = { length: number; width: number };
 interface Bundle {
   board: Board;
@@ -174,6 +194,8 @@ export const allWhole = (d: Design) => layout(d).tops.every((t) => wholeBoards(s
 export interface Line {
   /** The feature it came from, so it can be edited. */
   id?: FeatureId;
+  /** The panel that changes it, when it comes with the worktop and cannot be taken off. */
+  edit?: FeatureId;
   label: string;
   detail?: string;
   price: number;
@@ -186,6 +208,8 @@ export interface Group {
   /** The boards, or cutting an offcut to size. Shown beside the title. */
   price: number | null;
   size?: string;
+  /** Each board and its price, when it takes two. */
+  pair?: { board: Board; length: number }[];
   /** Instead of a size, when it comes from another worktop's board. */
   from?: string;
   /** What it is made of. */
@@ -239,7 +263,7 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planOf(d, t
       const kept = offcutsOf(d, t.id).length;
       // Offcuts in a custom size are priced as pieces of their own.
       const offcut = !f.cut?.keep ? "" : kept ? ` · Offcuts kept: ${kept}` : plan.offcuts.length ? " | Offcut: Receive as it is" : "";
-      return line(FEES.firstCut + (cuts - 1) * FEES.nextCut, plan.pieces.filter((p) => p.cuts).map((p) => `${p.length} × ${t.depth}mm`).join(", ") + offcut, f.cut?.note);
+      return line(cutPrice(plan.pieces), plan.pieces.filter((p) => p.cuts).map((p) => `${p.length} × ${t.depth}mm`).join(", ") + offcut, f.cut?.note);
     }
     case "edge": {
       if (!f.edge?.profile || !f.edge.sides.length) return null;
@@ -353,11 +377,14 @@ export function quote(d: Design): Quote {
     const whole = wholeBoards(stuff);
     plans[t.id] = plan;
     const lines: Line[] = [];
+    // With no other joint, what they typed is about this one.
+    const joints = d.features[t.id].joints;
+    const note = joints && !joints.type ? joints.note.trim() : "";
     if (plan.ok) {
       boards += plan.boards;
       if (!whole) offcuts.push(...plan.offcuts.map((o) => ({ ...o, top: t.id })));
       if (plan.pieces.length > 1 && whole) lines.push({ label: "Joint", detail: "Your fitter joins the two boards", price: 0 });
-      else if (plan.pieces.length > 1) lines.push({ label: TOOL.joints.title, detail: "Type: Butt joint | To make one long worktop", price: FEES.joint.standard * 2 });
+      else if (plan.pieces.length > 1) lines.push({ edit: "joints", label: TOOL.joints.title, detail: `Type: ${JOINT_NAME[joinType(d, t.id)]} | Joins your two boards${note ? ` | Comment: ${note}` : ""}`, price: joinPrice(d, t.id) });
     }
     for (const id of ORDER) {
       const l = featureLine(d, t, id, plan);
@@ -369,6 +396,7 @@ export function quote(d: Design): Quote {
       worktop: worktopName(productOf(stuff.product).name),
       whole,
       price: plan.ok && !isExtra(plan, t.id) ? plan.boards : null,
+      pair: plan.ok && plan.pieces.length > 1 ? plan.pieces.map(({ board, length }) => ({ board, length })) : undefined,
       from: isExtra(plan, t.id) && plan.ok ? `Cut from the same board as ${topName(d, plan.share!.tops[0].id)}` : undefined,
       size: plan.ok && !isExtra(plan, t.id) ? plan.pieces.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ") : undefined,
       lines,
@@ -400,6 +428,9 @@ export function quote(d: Design): Quote {
   offcuts.sort((a, b) => b.length * b.width - a.length * a.width);
   return { groups, total, boards, offcuts, plans };
 }
+
+/** Joining two boards end to end: the same joint cut into both. */
+export const joinPrice = (d: Design, id: TopId) => FEES.joint[joinType(d, id)] * 2;
 
 export interface Saving {
   top: TopId;

@@ -32,6 +32,7 @@ Found while adding the other worktops, and not yet GitHub issues:
 - **A sink and a hob.** Live's rules say 100mm apart, but its screens allow less, right up to the summary. Ours keeps
   50mm, from the calculator. Which is right?
 - **Bella Bianche Compact, Lightly Textured, 4.2M.** The shop says 1250mm wide, the live builder 1240mm. We use the shop's.
+- **T-bars near a joint.** We keep them 150mm from where two boards join, clear of the bolts. Is that enough?
 - **Undermount sinks in laminate.** The builder lets a customer place one as a guide. Should it?
 
 ## Still to build

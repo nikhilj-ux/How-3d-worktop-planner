@@ -4,11 +4,11 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { PerspectiveCamera, Vector3 } from "three";
 import { stuffOf, type Design, type Shape } from "@/lib/design";
-import { seamOf } from "@/lib/joints";
+import { boardSeams, seamOf } from "@/lib/joints";
 import { at, type Layout } from "@/lib/layout";
 import { edgeCorner } from "@/lib/outline";
 import { cutsOf, planOf } from "@/lib/pricing";
-import { boxOf } from "@/lib/rules";
+import { boxOf, jointAt } from "@/lib/rules";
 import { useStore, workTop } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
 
@@ -61,7 +61,7 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
   // Frame the sink or hob again when a different one is picked, and each new hole or joint.
   const placing = panel && [top, panel === "sink" && f.sink ? [f.sink.fit, f.sink.model, f.sink.own] : panel === "holes" ? f.holes?.items.length : panel === "joints" ? f.joints?.spots : panel === "edge" ? f.edge?.sides : panel === "bevel" ? f.bevel?.sides : 0];
   // Move the camera when the kitchen changes size, not while something is dragged.
-  const shapeKey = JSON.stringify([design.shape, design.offcut, design.island, design.sizes, design.boards, placing]);
+  const shapeKey = JSON.stringify([design.shape, design.offcut, design.island, design.sizes, design.boards, design.joins, placing]);
 
   useEffect(() => {
     const c = ref.current;
@@ -106,8 +106,9 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
       };
       if (panel === "joints") {
         // Both sides of each joint, seen from high up in front.
-        const seams = d.features[t.id].joints?.spots.map((s) => seamOf(l.tops, t, s, d.features[t.id])) ?? [];
-        for (const { a, b, into } of seams) for (const [u, v] of [a, b]) for (const n of [-240, 240]) add(u + into[0] * n, v + into[1] * n, y);
+        const middle = jointAt(planOf(d, t));
+        const seams = [...(d.features[t.id].joints?.spots.map((s) => seamOf(l.tops, t, s, d.features[t.id])) ?? []), ...(middle === null ? [] : boardSeams(t, middle).slice(0, 1))];
+        for (const { a, b, into } of seams) for (const [u, v] of [a, b]) for (const n of seams.length > 1 ? [-240, 240] : [-520, 520]) add(u + into[0] * n, v + into[1] * n, y);
         if (!seams.length) for (const u of [0, t.length]) for (const v of [0, t.depth]) add(u, v, y);
         from = back.clone().multiplyScalar(-1.2).add(new Vector3(0, 2.6, 0));
         if (small) Object.assign(pads, { t: 62, b: 26, l: 8, r: 8 });

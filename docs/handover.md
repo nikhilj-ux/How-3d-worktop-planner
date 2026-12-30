@@ -20,7 +20,8 @@ https://feature-cut-to-size-how-3d-worktop-planner.nikhil-j-df3.workers.dev/, up
 rule, price, panel, drawing and 3D view works on it without knowing. In the store, `workOn(s)` is the piece being worked
 on, `workTop(s)` the worktop in it, and `edit()` changes it. Use those in panels and in the 3D, not `s.design` and
 `s.set`. What fits on a board is in `lib/offcuts.ts`.
-One board for several worktops is `shares()` in `lib/pricing.ts`, and `planOf` uses it.
+One board for several worktops is `shares()` in `lib/pricing.ts`, and `planOf` uses it. A worktop from two boards has two
+`pieces` in its plan: `joinWays()` finds them, `Design.joins` keeps the choice, and `drawings()` splits the drawing.
 
 ## Where things are
 
@@ -36,7 +37,7 @@ One board for several worktops is `shares()` in `lib/pricing.ts`, and `planOf` u
 - Start, layout, material, measurements, features and review, for five kitchen shapes with an island, or one worktop
 - 51 worktops, mixing two in one kitchen, and all 13 tools with live's fields and prices
 - 3D, Plan and the cutting drawing. T-bars, joints and edge profiles are drawn on the worktop
-- Undo, saving in the browser, and a link to share. 154 tests, and 191 on the branch
+- Undo, saving in the browser, and a link to share. 154 tests, and 204 on the branch
 
 Not real yet: the basket, quotes, and live prices and stock. Prices are a copy from 29 December 2026.
 

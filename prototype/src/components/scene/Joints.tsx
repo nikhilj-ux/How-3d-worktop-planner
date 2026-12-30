@@ -4,7 +4,7 @@
 import { Line } from "@react-three/drei";
 import { useMemo } from "react";
 import { DoubleSide, Matrix4, Shape, Vector3 } from "three";
-import { stuffOf, type Design, type JointType } from "@/lib/design";
+import { joinType, stuffOf, type Design, type JointType } from "@/lib/design";
 import { boardSeams, DOWEL, fixings, POCKET, seamOf, type Seam } from "@/lib/joints";
 import { at, type Layout, type Top } from "@/lib/layout";
 import { planOf } from "@/lib/pricing";
@@ -131,7 +131,7 @@ export function JointMarks({ design, layout }: { design: Design; layout: Layout 
           {boards.map((s, i) => (
             <group key={i}>
               {!i && <SeamLine seam={s} />}
-              <Half seam={s} type="standard" />
+              <Half seam={s} type={joinType(design, t.id)} />
             </group>
           ))}
         </group>

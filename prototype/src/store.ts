@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { newDesign, offcutDesign, offcutsOf, readDesign, singleDesign, slim, withOffcut, withoutCut, withFeature, withShape, type Design, type FeatureId, type Shape, type TopId } from "@/lib/design";
 import { TOOL } from "@/lib/features";
 import { topIds } from "@/lib/layout";
-import { issues, ready } from "@/lib/rules";
+import { isJoined, planOf } from "@/lib/pricing";
+import { issues, ready, topOf } from "@/lib/rules";
 
 export type Step = "start" | "layout" | "material" | "measure" | "features" | "review";
 export const STEPS: { id: Exclude<Step, "start">; label: string }[] = [
@@ -186,7 +187,7 @@ export const useStore = create<State>()((set, get) => {
       const { panel } = get();
       const d = workOn(get());
       const top = workTop(get());
-      get().close(panel === "upstands" || (!!panel && ready(d.features[top], panel) && !issues(d).some((i) => (i.target === panel || panel === "cut") && i.top === top)));
+      get().close(panel === "upstands" || (!!panel && ready(d.features[top], panel, isJoined(planOf(d, topOf(d, top)!))) && !issues(d).some((i) => (i.target === panel || panel === "cut") && i.top === top)));
       set({ step, offcut: null, pointed: null, view: VIEW_FOR[step], furthest: Math.max(get().furthest, stepNo(step)), refit: get().refit + 1 });
     },
     look: (view) => set({ view, refit: get().refit + 1 }),
@@ -198,6 +199,10 @@ export const useStore = create<State>()((set, get) => {
     },
     showGuide: (guide) => set({ guide, guideSeen: !guide }),
     close: (keep) => {
+      if (!get().before) return;
+      // Changing only how two boards join leaves nothing chosen for another worktop.
+      const half = keep && get().panel === "joints" ? workOn(get()).features[workTop(get())].joints : null;
+      if (half && !half.type && !half.note.trim()) get().edit((d) => withFeature(d, workTop(get()), "joints", null));
       const { before, design, refit, panel } = get();
       if (!before) return;
       const same = design === before.design;

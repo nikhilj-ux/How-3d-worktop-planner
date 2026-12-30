@@ -1,5 +1,5 @@
 "use client";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Choice, Comment, Field, Fields, Group, Heading, Icon, LinkButton, Note, Problem, RadioCard, Tick, Tip, Toggle } from "@/components/ui";
 import { FEES, mm, pounds, sizeName } from "@/lib/catalogue";
 import {
@@ -9,6 +9,8 @@ import {
   offcutsOf,
   OWN_SINK,
   apart,
+  joinType,
+  withJoin,
   hasUpstand,
   pickedBoard,
   pieceKey,
@@ -36,10 +38,10 @@ import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, modelO
 import { meets } from "@/lib/joints";
 import { allowance, topIds, type Top } from "@/lib/layout";
 import { firstOffcut, fit, mostLeft, OFFCUT_MIN } from "@/lib/offcuts";
-import { allWhole, barPrice, cutsOf, isExtra, planOf, quote, sharedWith, upstandsFor, wholeBoards } from "@/lib/pricing";
+import { allWhole, barPrice, cutsOf, isExtra, isJoined, planOf, quote, sharedWith, upstandsFor, wholeBoards } from "@/lib/pricing";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, least, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
 import { useStore, workOn, workTop } from "@/store";
-import { BoardMap, CutFrom } from "./CutFrom";
+import { BoardMap, CutFrom, PairList } from "./CutFrom";
 import { Guide, GuideLink } from "./Guides";
 import { EdgePicker, JointKey, JointMark, Off, Priced, SidePicker, SpotPicker } from "./Pickers";
 
@@ -89,7 +91,8 @@ function begin(d: Design, t: Top, id: FeatureId): Design {
     case "holes":
       return set("holes", { items: [newHole(d, t, [])], note });
     case "joints":
-      return set("joints", { type: null, spots: meets(t).map((m) => m.spot), note });
+      // With two boards, it is about the joint between them until they ask for another.
+      return set("joints", { type: null, spots: isJoined(planOf(d, t)) ? [] : meets(t).map((m) => m.spot), note });
     case "irregular":
       return set("irregular", { items: [newCut(t, [])], note });
     case "angled":
@@ -171,11 +174,11 @@ export function FeatureList() {
         <section>
           <div className="flex items-baseline justify-between gap-3">
             <h2 className={LABEL}>Custom Tools</h2>
-            {!pieces.length && <span className="text-xs text-ink-2">Main cut: {boardName(d, t)}</span>}
+            {!pieces.length && <span className="text-xs text-ink-2">{isJoined(planOf(own, t)) ? `${mm(t.length)}mm, from two boards` : `Main cut: ${boardName(d, t)}`}</span>}
           </div>
           <ul className="grid grid-cols-2 gap-2">
             {TOOLS.filter((x) => allows(mine.product, x.id) && (offcut === null || x.id !== "cut")).map((x) => {
-              const added = lines.some((l) => l.id === x.id);
+              const added = lines.some((l) => (l.id ?? l.edit) === x.id);
               return (
                 <li key={x.id}>
                   <button type="button" onClick={() => start(x.id, top, offcut)} className={`relative flex h-full min-h-[76px] w-full flex-col items-start justify-between gap-1.5 rounded-lg border p-3 text-left leading-snug hover:border-ink-3 ${added ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`}>
@@ -230,12 +233,12 @@ export function FeatureList() {
                           <span>{g.whole && !l.price ? "Guide" : pounds(l.price)}</span>
                         </p>
                         <p className={`text-[13px] leading-snug whitespace-pre-line ${wrong ? "text-bad" : "text-ink-2"}`}>{wrong?.title ?? l.detail}</p>
-                        {l.id && (
+                        {(l.id ?? l.edit) && (
                           <p className="-mb-2 flex gap-5">
-                            <SmallButton icon="pen" label={`Edit ${l.label}, ${g.title}`} onClick={() => start(l.id!, g.id as TopId, g.offcut)}>
+                            <SmallButton icon="pen" label={`Edit ${l.label}, ${g.title}`} onClick={() => start((l.id ?? l.edit)!, g.id as TopId, g.offcut)}>
                               Edit
                             </SmallButton>
-                            {(l.id !== "cut" || canUncut(d, g.id as TopId)) && (
+                            {l.id && (l.id !== "cut" || canUncut(d, g.id as TopId)) && (
                               <SmallButton icon="bin" red label={`Delete ${l.label}, ${g.title}`} onClick={() => drop(l.id!, g.id as TopId, g.offcut)}>
                                 Delete
                               </SmallButton>
@@ -886,17 +889,14 @@ const SPOT_AT = (s: Spot) => {
 function JointsPanel() {
   const { d, t, f, patch, set } = useFeature("joints");
   const id = useId();
+  const [extra, setExtra] = useState(!!f?.type);
   if (!f) return null;
   const others = meets(t).filter((m) => f.spots.includes(m.spot) && topOf(d, m.other));
-  return (
-    <Panel
-      id="joints"
-      costs={[
-        ["Butt joint per side", FEES.joint.standard],
-        ["Cookie dowels per side", FEES.joint.cookie],
-        ["Butt joints + Cookie dowels", FEES.joint.combo],
-      ]}
-    >
+  const plan = planOf(d, t);
+  const pair = plan.ok && plan.pieces.length > 1 ? plan.pieces : null;
+  const how = joinType(d, t.id);
+  const other = (
+    <>
       <Tip>It is important to add this to the other worktop that you wish to join together.</Tip>
       <div>
         <label htmlFor={id} className="mb-1.5 block">
@@ -934,6 +934,41 @@ function JointsPanel() {
             );
           })}
         </Group>
+      )}
+    </>
+  );
+  return (
+    <Panel
+      id="joints"
+      costs={[
+        ["Butt joint per side", FEES.joint.standard],
+        ["Cookie dowels per side", FEES.joint.cookie],
+        ["Butt joints + Cookie dowels", FEES.joint.combo],
+      ]}
+    >
+      {!pair && other}
+      {pair && (
+        <>
+          <Group title="Your two boards">
+            <PairList boards={pair.map((p) => ({ board: p.board, length: p.length }))} />
+          </Group>
+          <Group title="How they join" side="Both sides included">
+            {(Object.keys(JOINT_NAME) as JointType[]).map((k) => (
+              <RadioCard key={k} name={`${id}how`} on={how === k} onChange={() => set((x) => withJoin(x, t.id, { type: k }))} title={JOINT_NAME[k]} side={pounds(FEES.joint[k] * 2)} />
+            ))}
+            <JointKey type={how} />
+          </Group>
+          <Toggle
+            title="Also join it to another worktop"
+            detail="For a corner, or a worktop beside this one"
+            on={extra}
+            onChange={(on) => {
+              setExtra(on);
+              patch(on ? { spots: meets(t).map((m) => m.spot) } : { type: null, spots: [] });
+            }}
+          />
+          {extra && other}
+        </>
       )}
     </Panel>
   );

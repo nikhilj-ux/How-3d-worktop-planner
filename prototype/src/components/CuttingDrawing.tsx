@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mm, productOf, sizeName, worktopName } from "@/lib/catalogue";
 import { offcutDesign, offcutsOf, pieceKey, plain, stuffOf, topName, type Design } from "@/lib/design";
-import { drawing, FONT, sheet, type Drawing, type P, type Rect } from "@/lib/drawing";
+import { drawings, FONT, sheet, type Drawing, type P, type Rect } from "@/lib/drawing";
 import { layout, type Top } from "@/lib/layout";
 import { allWhole, offcutName, planOf, sharedWith, wholeBoards } from "@/lib/pricing";
 import { pointAt, useStore } from "@/store";
@@ -126,6 +126,8 @@ function Key({ d }: { d: Design }) {
   );
 }
 
+const domId = (g: { key: string; board?: number }) => `drawing-${g.key}${g.board ? `-board${g.board}` : ""}`;
+
 export function CuttingDrawing() {
   const d = useStore((s) => s.design);
   const pointed = useStore((s) => s.pointed);
@@ -139,24 +141,27 @@ export function CuttingDrawing() {
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  // Picking a line in the list brings its worktop into view.
-  useEffect(() => {
-    if (!pointed) return;
-    const card = document.getElementById(`drawing-${pointed.split(":")[0]}`);
-    card?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [pointed]);
   const all = useMemo(() => {
     const { tops } = layout(d);
     return tops.flatMap((t) => [
-      { own: d, name: topName(d, t.id), t: t as Top | null, g: drawing(d, tops, t) },
+      ...drawings(d, tops, t).map((g) => ({ own: d, name: g.board ? `${topName(d, t.id)}, board ${g.board}` : topName(d, t.id), t: t as Top | null, g })),
       // Each offcut gets a drawing of its own, straight after the worktop it comes from.
       ...offcutsOf(d, t.id).map((o) => {
         const own = offcutDesign(d, t.id, o.id)!;
         const { tops: mine } = layout(own);
-        return { own, name: offcutName(d, t.id, own), t: null, g: drawing(own, mine, mine[0], pieceKey(t.id, o.id)) };
+        return { own, name: offcutName(d, t.id, own), t: null, g: drawings(own, mine, mine[0], pieceKey(t.id, o.id))[0] };
       }),
     ]);
   }, [d]);
+  // Picking a line in the list brings its worktop into view.
+  useEffect(() => {
+    if (!pointed) return;
+    const [piece, id] = pointed.split(":");
+    // Of two boards, the one it is on.
+    const g = all.find((x) => x.g.key === piece && x.g.marks.some((m) => m.id === id))?.g;
+    const card = document.getElementById(domId(g ?? { key: piece }));
+    card?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [pointed, all]);
   const guide = allWhole(d);
   const small = width < 700;
   // The padding and border around each sheet.
@@ -174,10 +179,12 @@ export function CuttingDrawing() {
             const stuff = stuffOf(own, g.top);
             const product = productOf(stuff.product);
             const plan = t && planOf(d, t);
-            const cut = plan?.ok && !wholeBoards(stuff) && plan.pieces.some((p) => p.cuts);
+            // The board this drawing is cut from, or every board it needs.
+            const from = plan?.ok ? plan.pieces.filter((_, i) => !g.board || g.board === i + 1) : [];
+            const cut = !wholeBoards(stuff) && from.some((p) => p.cuts);
             const name = `${title}, ${mm(g.length)} × ${mm(g.depth)} × ${stuff.thickness}mm`;
             return (
-              <section key={g.key} id={`drawing-${g.key}`} aria-label={name} className="scroll-m-3 overflow-hidden rounded-lg border border-line bg-white">
+              <section key={domId(g)} id={domId(g)} aria-label={name} className="scroll-m-3 overflow-hidden rounded-lg border border-line bg-white">
                 <header className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-line px-4 py-2.5">
                   <h2 className="text-base font-semibold">{title}</h2>
                   <p className="text-ink-2">
@@ -185,6 +192,7 @@ export function CuttingDrawing() {
                   </p>
                 </header>
                 {!guide && wholeBoards(stuff) && <p className="bg-soft px-4 py-2 text-ink-2">A guide for your fitter. This one comes as whole boards.</p>}
+                {g.board && <p className="bg-soft px-4 py-2 text-[13px] text-ink-2">Measured from the left of this board. It joins board {3 - g.board} to make one {mm(t!.length)}mm worktop.</p>}
                 {waiting > 0 && (
                   <p className="flex items-center gap-2 bg-bad-soft px-4 py-2 font-semibold text-bad">
                     <Icon name="warn" /> {waiting === 1 ? "One size is" : `${waiting} sizes are`} still to confirm. We cannot cut until you do.
@@ -192,9 +200,9 @@ export function CuttingDrawing() {
                 )}
                 {t && plan?.ok && cut && (
                   <figure className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-4 py-3">
-                    <BoardMap d={d} t={t} className="max-w-56" />
+                    <BoardMap d={d} t={t} only={g.board} className="max-w-56" />
                     <figcaption className="min-w-40 flex-1 text-[13px] text-ink-2">
-                      Cut from {plan.pieces.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ")}
+                      Cut from {from.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ")}
                       {plan.share && `, together with ${sharedWith(d, plan, t.id)}`}
                       {offcutsOf(d, t.id).length > 0 && ". The workshop may lay the offcuts out another way."}
                     </figcaption>

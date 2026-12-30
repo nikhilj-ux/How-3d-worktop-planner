@@ -49,6 +49,15 @@ the few places the prototype differs. Features belong to one worktop at a time, 
   less, as in the cut-list calculator. The screen says which, and what it saves. Picking a board for a worktop, or
   keeping offcuts from it in a custom size, gives it a board of its own.
 - Longer than one board: offer a joint, or shortening it to one piece.
+- **One worktop, two boards** (30 December 2026). A worktop too long for one board stays one worktop, with one set of
+  features. Live makes two worktops of it. Everywhere else it shows as the two boards it is:
+  - Measurements list each pair of boards that would do, with its price, and "Swap the boards round". Being too long is
+    not a mistake, so nothing is red.
+  - 3D and Plan show the boards apart, named Board 1 and Board 2. The gap is only for show.
+  - Butt joints starts with the joint between the boards: bolts, dowels or both, always for both sides. Joining the
+    worktop to another one is a separate switch below.
+  - Each board has its own cutting drawing, measured from its own left end.
+  - Laminate shows the boards the same way. The joint is for the fitter, so it has no price and no choice.
 - **Offcuts** (30 December 2026), the same as live, **for kitchen layouts and for "Just one worktop"**:
   - *As it is*: free. They get what is left, with no features on it.
   - *Custom size*: £12.50 for each offcut. Each one becomes its own piece, and can have features added to it.

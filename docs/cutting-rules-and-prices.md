@@ -22,7 +22,9 @@ Example: a 3,005mm wall gives 3,000mm. A 2,405mm wall that meets a 620mm deep wo
 - The saw takes 4mm, so cutting 1,780mm from a 2,000mm board leaves a 216mm offcut. Offcuts are offered from 20mm.
 - Kept offcuts must all fit on what is left, 4mm apart, sawn straight across each time, and never turned round.
 - An ellipse end or a rounded corner cannot be deeper than the piece is long, or half of it when both ends have one.
-- Longer than the longest board: two pieces with one joint, using the cheapest pair of boards.
+- Longer than the longest board: two pieces with one joint, using the cheapest pair of boards unless they pick another.
+  Each board has its own first cut. The joint is charged for both sides: bolts £74, dowels £60, both £116.
+- Holes, sinks, hobs and scribe cuts stay 50mm from that joint. T-bars stay 150mm from it (**assumed**).
 
 ## Cut-outs and charges
 

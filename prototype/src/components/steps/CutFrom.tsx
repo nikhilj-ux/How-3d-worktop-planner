@@ -49,19 +49,20 @@ export function CutFrom({ d, t }: { d: Design; t: Top }) {
 }
 
 /** The board from above: the main cut, each kept offcut, and what is left over. */
-export function BoardMap({ d, t, even, className = "" }: { d: Design; t: Top; /** Every worktop that shares the board looks the same, not just this one. */ even?: boolean; className?: string }) {
+export function BoardMap({ d, t, even, only, className = "" }: { d: Design; t: Top; /** One of its two boards, counted from 1. */ only?: number; /** Every worktop that shares the board looks the same, not just this one. */ even?: boolean; className?: string }) {
   const id = useId();
   const plan = planOf(d, t);
   // Worktops that share a board are drawn together, with the one it is counted with in the corner.
   const share = plan.ok ? plan.share : undefined;
   const first = share?.tops[0];
-  const cuts = share ? [{ board: plan.ok ? plan.pieces[0].board : first!, main: first! }] : cutsOf(plan, t);
+  const all = share ? [{ board: plan.ok ? plan.pieces[0].board : first!, main: first! }] : cutsOf(plan, t);
+  const cuts = all.map((c, board) => ({ ...c, n: board })).filter((c) => !only || c.n === only - 1);
   if (!cuts.length || (plan.ok && plan.pieces.every((p) => !p.cuts))) return null;
   const kept: { id: number; length: number; width: number }[] = share ? share.tops.slice(1).map((x, id) => ({ id, length: x.length, width: x.width })) : offcutsOf(d, t.id);
   const asIs = !!d.features[share ? first!.id : t.id].cut?.keep && (!!share || !kept.length);
   const nameAt = (i: number) => (share ? topName(d, share.tops[i + 1].id) : `Offcut ${i + 1}`);
   const mine = (i: number) => even || share?.tops[i].id === t.id;
-  const { spots } = fit(cuts, kept);
+  const { spots } = fit(all, kept);
   const GAP = 160;
   const wide = Math.max(...cuts.map((c) => c.board.length));
   const tops = cuts.map((_, i) => cuts.slice(0, i).reduce((a, c) => a + c.board.width + GAP, 0));
@@ -92,7 +93,7 @@ export function BoardMap({ d, t, even, className = "" }: { d: Design; t: Top; /*
           {asIs && !share && text(c.main.length, 0, c.board.length - c.main.length, c.board.width, "Offcut", "#495057", 500)}
           {asIs && !share && text(0, c.main.width, c.main.length, c.board.width - c.main.width, "Offcut", "#495057", 500)}
           {spots
-            ?.filter((s) => s.board === i)
+            ?.filter((s) => s.board === c.n)
             .map((s) => {
               const at = kept.findIndex((o) => o.id === s.id);
               const o = kept[at];
@@ -107,5 +108,23 @@ export function BoardMap({ d, t, even, className = "" }: { d: Design; t: Top; /*
         </g>
       ))}
     </svg>
+  );
+}
+
+/** The two boards that make one worktop, numbered as they are in the 3D and on the drawings. */
+export function PairList({ boards }: { boards: { board: Board; length: number }[] }) {
+  return (
+    <span className="block space-y-1.5">
+      {boards.map(({ board, length }, i) => (
+        <span key={i} className="flex items-center gap-2.5">
+          <span className="shrink-0 rounded bg-fill px-1.5 text-xs font-semibold text-ink-2">Board {i + 1}</span>
+          <span className="flex-1">
+            {sizeName(board.length, board.width, board.thickness)}
+            {board.length !== length && <span className="text-ink-2">, cut to {mm(length)}mm</span>}
+          </span>
+          <span>{pounds(board.price)}</span>
+        </span>
+      ))}
+    </span>
   );
 }
