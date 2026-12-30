@@ -54,6 +54,11 @@ the few places the prototype differs. Features belong to one worktop at a time, 
 - Sinks House of Worktops sells get accurate models. "I have my own" resizes a general model.
 - Taps and hobs are general models. Customers can set the length and width of the hob cut.
 
+## The options panel
+
+- **Spacing** (30 December 2026): 8px from a label to what it names, 16px from one group to the next. Labels that name a
+  group all look the same: 14px, semi-bold, grey. The tools are labelled "Custom Tools", as on live.
+
 ## How worktops stand out
 
 Agreed on 29 December 2026, after white worktops got lost on the cream floor.

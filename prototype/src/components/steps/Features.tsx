@@ -101,6 +101,9 @@ function begin(d: Design, t: Top, id: FeatureId): Design {
 
 const boardName = (d: Design, t: Top) => sizeName(t.length, t.depth, stuffOf(d, t.id).thickness);
 
+/** Names a group of choices, 8px above them. */
+const LABEL = "mb-2 text-sm font-semibold text-ink-2";
+
 /** Cut to size can be taken off a piece on its own, back to its whole board. In a kitchen the size comes from the wall. */
 const canUncut = (d: Design, id: TopId) => !!topOf(d, id)?.free && !!pickedBoard(d, id);
 
@@ -137,12 +140,20 @@ export function FeatureList() {
 
   return (
     <>
-      <Heading title="Custom Tools" text={guide ? "Laminate comes as whole boards. Place your sink and hob as a guide for your fitter." : d.shape === "single" ? "Add what your worktop needs." : "Pick a worktop, then add what it needs."} />
-      {topIds(d).length > 1 && <Choice label="Which worktop?" value={top} onChange={pickTop} options={topIds(d).map((x) => ({ value: x, label: topName(d, x) }))} />}
-      <section>
-        {pieces.length ? (
-          <fieldset className="mb-4">
-            <legend className="mb-2 text-sm text-ink-2">{d.shape === "single" ? "Which piece?" : `Which piece of ${topName(d, top)}?`}</legend>
+      <Heading title="Add features" text={guide ? "Laminate comes as whole boards. Place your sink and hob as a guide for your fitter." : d.shape === "single" ? "Add what your worktop needs." : "Pick a worktop, then add what it needs."} />
+      {/* 8px from a label to what it names, 16px from one group to the next. */}
+      <div className="flex flex-col gap-4">
+        {topIds(d).length > 1 && (
+          <div>
+            <p aria-hidden className={LABEL}>
+              Which worktop?
+            </p>
+            <Choice label="Which worktop?" value={top} onChange={pickTop} options={topIds(d).map((x) => ({ value: x, label: topName(d, x) }))} />
+          </div>
+        )}
+        {pieces.length > 0 && (
+          <fieldset>
+            <legend className={LABEL}>{d.shape === "single" ? "Which piece?" : `Which piece of ${topName(d, top)}?`}</legend>
             <div className="grid grid-cols-2 gap-2">
               {[null, ...pieces.map((o) => o.id)].map((id, i) => {
                 const bad = found.some((x) => x.top === top && (id === null ? x.offcut === undefined : x.offcut === id));
@@ -156,90 +167,101 @@ export function FeatureList() {
               })}
             </div>
           </fieldset>
-        ) : (
-          <h2 className="mb-2.5 text-sm text-ink-2">Main cut: {boardName(d, t)}</h2>
         )}
-        <ul className="grid grid-cols-2 gap-2">
-          {TOOLS.filter((x) => allows(mine.product, x.id) && (offcut === null || x.id !== "cut")).map((x) => {
-            const added = lines.some((l) => l.id === x.id);
-            return (
-              <li key={x.id}>
-                <button type="button" onClick={() => start(x.id, top, offcut)} className={`relative flex h-full min-h-[76px] w-full flex-col items-start justify-between gap-1.5 rounded-lg border p-3 text-left leading-snug hover:border-ink-3 ${added ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`}>
-                  <span className="flex items-center gap-2">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/icons/${x.icon}.svg`} alt="" width={20} height={20} />
-                    {added && (
-                      <span className="flex items-center gap-1 text-xs font-semibold text-leaf">
-                        <Icon name="check" size={14} /> Added
-                      </span>
+        <section>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className={LABEL}>Custom Tools</h2>
+            {!pieces.length && <span className="text-xs text-ink-2">Main cut: {boardName(d, t)}</span>}
+          </div>
+          <ul className="grid grid-cols-2 gap-2">
+            {TOOLS.filter((x) => allows(mine.product, x.id) && (offcut === null || x.id !== "cut")).map((x) => {
+              const added = lines.some((l) => l.id === x.id);
+              return (
+                <li key={x.id}>
+                  <button type="button" onClick={() => start(x.id, top, offcut)} className={`relative flex h-full min-h-[76px] w-full flex-col items-start justify-between gap-1.5 rounded-lg border p-3 text-left leading-snug hover:border-ink-3 ${added ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`}>
+                    <span className="flex items-center gap-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/icons/${x.icon}.svg`} alt="" width={20} height={20} />
+                      {added && (
+                        <span className="flex items-center gap-1 text-xs font-semibold text-leaf">
+                          <Icon name="check" size={14} /> Added
+                        </span>
+                      )}
+                    </span>
+                    {x.name}
+                    {x.star && (
+                      <svg viewBox="0 0 24 24" width={14} height={14} className="absolute top-3 right-3 fill-[#d08c4a]" aria-hidden>
+                        <path d="M12 2l3 7 7 .6-5.300 4.700 1.600 7.200L12 17.700 5.700 21.500l1.600-7.200L2 9.600 9 9z" />
+                      </svg>
                     )}
-                  </span>
-                  {x.name}
-                  {x.star && (
-                    <svg viewBox="0 0 24 24" width={14} height={14} className="absolute top-3 right-3 fill-[#d08c4a]" aria-hidden>
-                      <path d="M12 2l3 7 7 .6-5.300 4.700 1.600 7.200L12 17.700 5.700 21.500l1.600-7.200L2 9.600 9 9z" />
-                    </svg>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
 
-      <Group title="Your Custom Selection" side={`${count} ${count === 1 ? "feature" : "features"}`}>
-        {q.groups
-          .filter((g) => g.id !== "finish" && (g.lines.length || g.offcut !== undefined))
-          .map((g) => (
-            <section key={pieceKey(g.id as TopId, g.offcut)} className="space-y-2">
-              <h3 className="text-sm font-semibold text-ink-2">{g.title}</h3>
-              {g.offcut !== undefined && (
-                <div className="rounded-lg bg-soft p-3">
-                  <p className="flex justify-between gap-3 font-semibold">
-                    <span>Offcut</span>
-                    <span>{pounds(g.price!)}</span>
-                  </p>
-                  <p className="text-[13px] leading-snug text-ink-2">{g.size}</p>
-                </div>
-              )}
-              {g.lines.map((l, i) => {
-                const wrong = found.find((x) => x.top === g.id && x.offcut === g.offcut && x.target === l.id);
-                return (
-                  <div key={i} className={`rounded-lg p-3 ${wrong ? "border border-bad bg-bad-soft" : "bg-soft"}`}>
-                    <p className="flex justify-between gap-3 font-semibold">
-                      <span>{l.label}</span>
-                      <span>{g.whole && !l.price ? "Guide" : pounds(l.price)}</span>
-                    </p>
-                    <p className={`text-[13px] leading-snug whitespace-pre-line ${wrong ? "text-bad" : "text-ink-2"}`}>{wrong?.title ?? l.detail}</p>
-                    {l.id && (
-                      <p className="-mb-2 flex gap-5">
-                        <SmallButton icon="pen" label={`Edit ${l.label}, ${g.title}`} onClick={() => start(l.id!, g.id as TopId, g.offcut)}>
-                          Edit
-                        </SmallButton>
-                        {(l.id !== "cut" || canUncut(d, g.id as TopId)) && (
-                          <SmallButton icon="bin" red label={`Delete ${l.label}, ${g.title}`} onClick={() => drop(l.id!, g.id as TopId, g.offcut)}>
-                            Delete
-                          </SmallButton>
-                        )}
+        <section>
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <h2 className="text-base font-semibold">Your Custom Selection</h2>
+            <span className="text-xs text-ink-2">{`${count} ${count === 1 ? "feature" : "features"}`}</span>
+          </div>
+          <div className="space-y-4">
+            {q.groups
+              .filter((g) => g.id !== "finish" && (g.lines.length || g.offcut !== undefined))
+              .map((g) => (
+                <section key={pieceKey(g.id as TopId, g.offcut)} className="space-y-2">
+                  <h3 className={LABEL}>{g.title}</h3>
+                  {g.offcut !== undefined && (
+                    <div className="rounded-lg bg-soft p-3">
+                      <p className="flex justify-between gap-3 font-semibold">
+                        <span>Offcut</span>
+                        <span>{pounds(g.price!)}</span>
                       </p>
-                    )}
-                  </div>
-                );
-              })}
-            </section>
-          ))}
-        {!count && <p className="text-ink-2">Nothing added yet.</p>}
-      </Group>
+                      <p className="text-[13px] leading-snug text-ink-2">{g.size}</p>
+                    </div>
+                  )}
+                  {g.lines.map((l, i) => {
+                    const wrong = found.find((x) => x.top === g.id && x.offcut === g.offcut && x.target === l.id);
+                    return (
+                      <div key={i} className={`rounded-lg p-3 ${wrong ? "border border-bad bg-bad-soft" : "bg-soft"}`}>
+                        <p className="flex justify-between gap-3 font-semibold">
+                          <span>{l.label}</span>
+                          <span>{g.whole && !l.price ? "Guide" : pounds(l.price)}</span>
+                        </p>
+                        <p className={`text-[13px] leading-snug whitespace-pre-line ${wrong ? "text-bad" : "text-ink-2"}`}>{wrong?.title ?? l.detail}</p>
+                        {l.id && (
+                          <p className="-mb-2 flex gap-5">
+                            <SmallButton icon="pen" label={`Edit ${l.label}, ${g.title}`} onClick={() => start(l.id!, g.id as TopId, g.offcut)}>
+                              Edit
+                            </SmallButton>
+                            {(l.id !== "cut" || canUncut(d, g.id as TopId)) && (
+                              <SmallButton icon="bin" red label={`Delete ${l.label}, ${g.title}`} onClick={() => drop(l.id!, g.id as TopId, g.offcut)}>
+                                Delete
+                              </SmallButton>
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </section>
+              ))}
+            {!count && <p className="text-ink-2">Nothing added yet.</p>}
+          </div>
+        </section>
 
-      {ups.length > 0 && <Group title="For the whole kitchen">
-        <button type="button" onClick={() => open("upstands")} className="flex w-full items-center justify-between gap-3 rounded-lg border border-line px-3.5 py-2.5 text-left hover:border-ink-3">
-          <span>
-            <span className="block font-semibold">Upstands</span>
-            <span className="block text-xs text-ink-2">{d.upstands ? `Added, ${pounds(ups.reduce((a, u) => a + u.count * u.up.price, 0))}` : `from ${pounds(Math.min(...ups.map((u) => u.up.price)))}`}</span>
-          </span>
-          <Icon name={d.upstands ? "pen" : "plus"} className="text-leaf" />
-        </button>
-      </Group>}
+        {ups.length > 0 && <section>
+          <h2 className={LABEL}>For the whole kitchen</h2>
+          <button type="button" onClick={() => open("upstands")} className="flex w-full items-center justify-between gap-3 rounded-lg border border-line px-3.5 py-2.5 text-left hover:border-ink-3">
+            <span>
+              <span className="block font-semibold">Upstands</span>
+              <span className="block text-xs text-ink-2">{d.upstands ? `Added, ${pounds(ups.reduce((a, u) => a + u.count * u.up.price, 0))}` : `from ${pounds(Math.min(...ups.map((u) => u.up.price)))}`}</span>
+            </span>
+            <Icon name={d.upstands ? "pen" : "plus"} className="text-leaf" />
+          </button>
+        </section>}
+      </div>
     </>
   );
 }
