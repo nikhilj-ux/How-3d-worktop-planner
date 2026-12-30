@@ -6,7 +6,7 @@ import { FEES, pounds } from "@/lib/catalogue";
 import type { FeatureId } from "@/lib/design";
 import { FIT_NAME, TOOL } from "@/lib/features";
 import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, SINK_RADIUS_MIN, topOf } from "@/lib/rules";
-import { useStore } from "@/store";
+import { useStore, workOn, workTop } from "@/store";
 import { AngleDrawing, BarDrawing, CutDrawing, CutoutDrawing, EllipseDrawing, HoleDrawing, IrregularDrawing, JointDrawing, RadiusDrawing, SidesDrawing } from "./GuideDrawings";
 
 const H = ({ children }: { children: ReactNode }) => <h2 className="-mb-2 text-base font-semibold">{children}</h2>;
@@ -20,8 +20,8 @@ const Point = ({ children }: { children: ReactNode }) => (
 
 /** The price of one long side on the customer's own worktop. */
 function FaceExample() {
-  const d = useStore((s) => s.design);
-  const top = useStore((s) => s.top);
+  const d = useStore(workOn);
+  const top = useStore(workTop);
   const t = topOf(d, top)!;
   return (
     <p>

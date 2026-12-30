@@ -1,16 +1,21 @@
 "use client";
 import { useId, type ReactNode } from "react";
 import { Choice, Comment, Field, Fields, Group, Heading, Icon, LinkButton, Note, Problem, RadioCard, Tick, Tip, Toggle } from "@/components/ui";
-import { FEES, pounds, sizeName } from "@/lib/catalogue";
+import { FEES, mm, pounds, sizeName } from "@/lib/catalogue";
 import {
   allows,
   HOB_SIZE,
+  MOST_OFFCUTS,
+  offcutsOf,
   OWN_SINK,
   apart,
   hasUpstand,
+  pickedBoard,
+  pieceKey,
   stuffOf,
   topName,
   USUAL_FRONT,
+  withBoard,
   withFeature,
   type Angle,
   type Corner,
@@ -30,9 +35,11 @@ import {
 import { CORNER_NAME, CORNERS, FIT_NAME, FIT_SERIES, GROOVES, JOINT_NAME, MODEL_RADIUS, modelOf, OIL_NAME, RADII, SERIES, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL, TOOLS } from "@/lib/features";
 import { meets } from "@/lib/joints";
 import { allowance, topIds, type Top } from "@/lib/layout";
-import { allWhole, barPrice, planOf, quote, upstandsFor, wholeBoards, type Offcut } from "@/lib/pricing";
-import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
-import { useStore } from "@/store";
+import { firstOffcut, fit, mostLeft, OFFCUT_MIN } from "@/lib/offcuts";
+import { allWhole, barPrice, cutsOf, planOf, quote, upstandsFor, wholeBoards } from "@/lib/pricing";
+import { CUTOUT_MIN, EDGE_GAP, ELLIPSE_MIN, END_GAP, HOLE_EDGE, HOLE_MAX, HOLE_MIN, IRREGULAR_MIN, issues, least, place, RADIUS_MIN, SINK_RADIUS_MIN, tapPoint, topOf, type Field as FieldName, type Issue } from "@/lib/rules";
+import { useStore, workOn, workTop } from "@/store";
+import { BoardMap, CutFrom } from "./CutFrom";
 import { Guide, GuideLink } from "./Guides";
 import { EdgePicker, JointKey, JointMark, Off, Priced, SidePicker, SpotPicker } from "./Pickers";
 
@@ -52,7 +59,7 @@ function newHole(d: Design, t: Top, items: Hole[]): Hole {
   }
   return spot(Math.round(t.length / 2));
 }
-const newCut = (t: Top, items: Irregular[]): Irregular => ({ id: nextId(items), shape: "rectangle", left: Math.round(t.length / 2) - 50 + items.length * 150, back: 0, w: 100, d: 100, r: 50, later: false });
+const newCut = (t: Top, items: Irregular[]): Irregular => ({ id: nextId(items), shape: "rectangle", left: Math.max(0, Math.round(t.length / 2) - 50 + items.length * 150), back: 0, w: 100, d: 100, r: 50, later: false });
 const newAngle = (items: Angle[]): Angle => ({ id: nextId(items), edge: null, corner: null, depth: 0, later: false });
 
 function begin(d: Design, t: Top, id: FeatureId): Design {
@@ -70,7 +77,7 @@ function begin(d: Design, t: Top, id: FeatureId): Design {
     case "bar":
       return set("bar", { brackets: null, note });
     case "ellipse":
-      return set("ellipse", { ends: [], depth: Math.min(200, Math.floor(t.depth / 2)), later: false, note });
+      return set("ellipse", { ends: [], depth: Math.min(200, Math.floor(t.depth / 2), t.length), later: false, note });
     case "radius":
       return set("radius", { corners: [], same: true, r: {}, later: false, note });
     case "hob": {
@@ -94,25 +101,38 @@ function begin(d: Design, t: Top, id: FeatureId): Design {
 
 const boardName = (d: Design, t: Top) => sizeName(t.length, t.depth, stuffOf(d, t.id).thickness);
 
+/** Cut to size can be taken off a piece on its own, back to its whole board. In a kitchen the size comes from the wall. */
+const canUncut = (d: Design, id: TopId) => !!topOf(d, id)?.free && !!pickedBoard(d, id);
+
 export function FeatureList() {
   const d = useStore((s) => s.design);
-  const set = useStore((s) => s.set);
+  const remove = useStore((s) => s.remove);
   const open = useStore((s) => s.open);
   const top = useStore((s) => s.top);
+  const offcut = useStore((s) => s.offcut);
   const pickTop = useStore((s) => s.pickTop);
-  const t = topOf(d, top)!;
+  // The piece being worked on: a worktop, or one of its offcuts.
+  const own = useStore(workOn);
+  const t = topOf(own, useStore(workTop))!;
+  const pieces = offcutsOf(d, top);
   const found = issues(d).filter((i) => i.step === "features");
   const q = quote(d);
   const guide = allWhole(d);
   const mine = stuffOf(d, top);
   const ups = hasUpstand(d) ? upstandsFor(d) : [];
-  const lines = q.groups.find((g) => g.id === top)!.lines;
+  const lines = q.groups.find((g) => g.id === top && g.offcut === (offcut ?? undefined))!.lines;
   const count = q.groups.reduce((a, g) => a + g.lines.length, 0);
 
-  const start = (id: FeatureId, on: TopId) => {
-    pickTop(on);
-    const has = d.features[on][id];
-    open(id, has ? undefined : begin(d, topOf(d, on)!, id));
+  const start = (id: FeatureId, on: TopId, piece: number | null = null) => {
+    pickTop(on, piece);
+    const s = useStore.getState();
+    const w = workOn(s);
+    const at = workTop(s);
+    open(id, w.features[at][id] ? undefined : begin(w, topOf(w, at)!, id));
+  };
+  const drop = (id: FeatureId, on: TopId, piece: number | null = null) => {
+    pickTop(on, piece);
+    remove(id);
   };
 
   return (
@@ -120,13 +140,31 @@ export function FeatureList() {
       <Heading title="Custom Tools" text={guide ? "Laminate comes as whole boards. Place your sink and hob as a guide for your fitter." : d.shape === "single" ? "Add what your worktop needs." : "Pick a worktop, then add what it needs."} />
       {topIds(d).length > 1 && <Choice label="Which worktop?" value={top} onChange={pickTop} options={topIds(d).map((x) => ({ value: x, label: topName(d, x) }))} />}
       <section>
-        <h2 className="mb-2.5 text-sm text-ink-2">Main cut: {boardName(d, t)}</h2>
+        {pieces.length ? (
+          <fieldset className="mb-4">
+            <legend className="mb-2 text-sm text-ink-2">{d.shape === "single" ? "Which piece?" : `Which piece of ${topName(d, top)}?`}</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {[null, ...pieces.map((o) => o.id)].map((id, i) => {
+                const bad = found.some((x) => x.top === top && (id === null ? x.offcut === undefined : x.offcut === id));
+                return (
+                  <label key={id ?? "main"} className={`block min-h-11 cursor-pointer rounded-lg px-3 py-2 leading-snug has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-leaf ${offcut === id ? "border-2 border-leaf bg-leaf-soft" : `border bg-white hover:border-ink-3 ${bad ? "border-bad" : "border-line-2"}`}`}>
+                    <input type="radio" name="piece" className="sr-only" checked={offcut === id} onChange={() => pickTop(top, id)} />
+                    <span className={`block font-semibold ${bad ? "text-bad" : ""}`}>{id === null ? "Main cut" : `Offcut ${i}`}</span>
+                    <span className="block text-[13px] text-ink-2">{id === null ? boardName(d, topOf(d, top)!) : sizeName(pieces[i - 1].length, pieces[i - 1].width, mine.thickness)}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        ) : (
+          <h2 className="mb-2.5 text-sm text-ink-2">Main cut: {boardName(d, t)}</h2>
+        )}
         <ul className="grid grid-cols-2 gap-2">
-          {TOOLS.filter((x) => allows(mine.product, x.id)).map((x) => {
+          {TOOLS.filter((x) => allows(mine.product, x.id) && (offcut === null || x.id !== "cut")).map((x) => {
             const added = lines.some((l) => l.id === x.id);
             return (
               <li key={x.id}>
-                <button type="button" onClick={() => start(x.id, top)} className={`relative flex h-full min-h-[76px] w-full flex-col items-start justify-between gap-1.5 rounded-lg border p-3 text-left leading-snug hover:border-ink-3 ${added ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`}>
+                <button type="button" onClick={() => start(x.id, top, offcut)} className={`relative flex h-full min-h-[76px] w-full flex-col items-start justify-between gap-1.5 rounded-lg border p-3 text-left leading-snug hover:border-ink-3 ${added ? "border-leaf bg-leaf-soft" : "border-line bg-white"}`}>
                   <span className="flex items-center gap-2">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={`/icons/${x.icon}.svg`} alt="" width={20} height={20} />
@@ -151,12 +189,21 @@ export function FeatureList() {
 
       <Group title="Your Custom Selection" side={`${count} ${count === 1 ? "feature" : "features"}`}>
         {q.groups
-          .filter((g) => g.id !== "finish" && g.lines.length)
+          .filter((g) => g.id !== "finish" && (g.lines.length || g.offcut !== undefined))
           .map((g) => (
-            <section key={g.id} className="space-y-2">
+            <section key={pieceKey(g.id as TopId, g.offcut)} className="space-y-2">
               <h3 className="text-sm font-semibold text-ink-2">{g.title}</h3>
+              {g.offcut !== undefined && (
+                <div className="rounded-lg bg-soft p-3">
+                  <p className="flex justify-between gap-3 font-semibold">
+                    <span>Offcut</span>
+                    <span>{pounds(g.price!)}</span>
+                  </p>
+                  <p className="text-[13px] leading-snug text-ink-2">{g.size}</p>
+                </div>
+              )}
               {g.lines.map((l, i) => {
-                const wrong = found.find((x) => x.top === g.id && x.target === l.id);
+                const wrong = found.find((x) => x.top === g.id && x.offcut === g.offcut && x.target === l.id);
                 return (
                   <div key={i} className={`rounded-lg p-3 ${wrong ? "border border-bad bg-bad-soft" : "bg-soft"}`}>
                     <p className="flex justify-between gap-3 font-semibold">
@@ -166,11 +213,11 @@ export function FeatureList() {
                     <p className={`text-[13px] leading-snug whitespace-pre-line ${wrong ? "text-bad" : "text-ink-2"}`}>{wrong?.title ?? l.detail}</p>
                     {l.id && (
                       <p className="-mb-2 flex gap-5">
-                        <SmallButton icon="pen" label={`Edit ${l.label}, ${g.title}`} onClick={() => start(l.id!, g.id as TopId)}>
+                        <SmallButton icon="pen" label={`Edit ${l.label}, ${g.title}`} onClick={() => start(l.id!, g.id as TopId, g.offcut)}>
                           Edit
                         </SmallButton>
-                        {l.id !== "cut" && (
-                          <SmallButton icon="bin" red label={`Delete ${l.label}, ${g.title}`} onClick={() => set((x) => withFeature(x, g.id as TopId, l.id!, null))}>
+                        {(l.id !== "cut" || canUncut(d, g.id as TopId)) && (
+                          <SmallButton icon="bin" red label={`Delete ${l.label}, ${g.title}`} onClick={() => drop(l.id!, g.id as TopId, g.offcut)}>
                             Delete
                           </SmallButton>
                         )}
@@ -206,16 +253,17 @@ const SmallButton = ({ icon, red, label, onClick, children }: { icon: "pen" | "b
 // ---------- the panels ----------
 
 function Panel({ id, cost, unit, costs, children }: { id: FeatureId; cost?: number; unit?: string; costs?: [string, number][]; children: ReactNode }) {
-  const d = useStore((s) => s.design);
-  const top = useStore((s) => s.top);
+  const d = useStore(workOn);
+  const top = useStore(workTop);
   const close = useStore((s) => s.close);
-  const set = useStore((s) => s.set);
+  const set = useStore((s) => s.edit);
+  const from = useStore((s) => (s.offcut === null || s.design.shape === "single" ? "" : ` from ${topName(s.design, s.top)}`));
   const t = topOf(d, top)!;
   const guide = wholeBoards(stuffOf(d, t.id));
   const rows: [string, number][] = guide ? [] : costs ?? (cost !== undefined ? [["Feature cost:", cost]] : []);
   const f = d.features[top][id] as { note: string } | null;
   // A message about one hole or cut sits with it. Everything else goes here.
-  const wrong = issues(d).filter((i) => i.target === id && i.top === top && i.item === undefined);
+  const wrong = issues(d).filter((i) => i.target === id && i.top === top && i.offcut === undefined && i.item === undefined);
   return (
     <>
       <div>
@@ -225,7 +273,10 @@ function Panel({ id, cost, unit, costs, children }: { id: FeatureId; cost?: numb
         <h1 className="text-lg leading-snug font-semibold">
           Add {TOOL[id].name} - {boardName(d, t)}
         </h1>
-        <p className="mt-0.5 text-[13px] font-semibold text-leaf">{topName(d, top)}</p>
+        <p className="mt-0.5 text-[13px] font-semibold text-leaf">
+          {topName(d, top)}
+          {from}
+        </p>
         <p className="mt-1.5 text-ink-2">{TOOL[id].text}</p>
       </div>
       {rows.length > 0 && (
@@ -252,13 +303,13 @@ function Panel({ id, cost, unit, costs, children }: { id: FeatureId; cost?: numb
 
 /** The feature being edited, and how to change it. */
 function useFeature<K extends FeatureId>(id: K) {
-  const d = useStore((s) => s.design);
-  const top = useStore((s) => s.top);
-  const set = useStore((s) => s.set);
+  const d = useStore(workOn);
+  const top = useStore(workTop);
+  const set = useStore((s) => s.edit);
   const t = topOf(d, top)!;
   const f = d.features[top][id];
   const patch = (p: Partial<NonNullable<Features[K]>>) => set((x) => (x.features[top][id] ? withFeature(x, top, id, { ...x.features[top][id]!, ...p } as Features[K]) : x));
-  const wrong = issues(d).filter((i) => i.target === id && i.top === top);
+  const wrong = issues(d).filter((i) => i.target === id && i.top === top && i.offcut === undefined);
   const bad = (field: FieldName, item?: number) => wrong.some((i) => i.field === field && i.item === item);
   return { d, t, f, patch, wrong, bad, set };
 }
@@ -271,9 +322,9 @@ const Later = ({ what, on, onChange }: { what: string; on: boolean; onChange: (v
 const Sub = ({ children }: { children: ReactNode }) => <h2 className="-mb-2 text-base font-semibold">{children}</h2>;
 
 function EveryTop({ id }: { id: "edge" | "bevel" | "oil" | "bar" }) {
-  const d = useStore((s) => s.design);
-  const top = useStore((s) => s.top);
-  const set = useStore((s) => s.set);
+  const d = useStore(workOn);
+  const top = useStore(workTop);
+  const set = useStore((s) => s.edit);
   // Only those that can have it: a laminate island cannot be oiled.
   const others = topIds(d).filter((x) => x !== top && allows(stuffOf(d, x).product, id));
   if (!others.length) return null;
@@ -297,26 +348,45 @@ function CutPanel() {
   const name = useId();
   if (!f) return null;
   const plan = planOf(d, t);
-  const offcuts: Offcut[] = plan.ok ? plan.offcuts : [];
+  const cuts = cutsOf(plan, t);
+  const available = plan.ok && plan.offcuts.length > 0;
+  const pieces = f.keep ? (f.custom ?? []) : [];
+  const custom = f.keep && !!f.custom;
+  const min = least(d);
   const size = (p: { length?: number; depth?: number }) =>
     set((x) => ({ ...x, sized: true, joinOk: x.joinOk.filter((j) => j !== t.id), sizes: { ...x.sizes, [t.id]: { length: p.length === undefined ? x.sizes[t.id].length : p.length + allowance(x, t.id), depth: p.depth ?? x.sizes[t.id].depth } } }));
-  const wrong = issues(d).filter((i) => i.step === "measure" && (i.top === t.id || i.top === "I"));
-  const pieces = f.custom ?? [];
-  const biggest = offcuts[0];
+  const found = issues(d);
+  const wrong = found.filter((i) => i.step === "measure" && (i.top === t.id || i.top === "I"));
+  const misfit = found.filter((i) => i.top === t.id && i.target === "cut");
+  // On live, a cut that would spoil another feature is stopped here, and so is a change to an offcut that has one.
+  const spoiled = found.filter((i) => i.step === "features" && i.top === t.id && i.target !== "cut");
+  const most = mostLeft(cuts);
+  const more = custom && fit(cuts, pieces).more;
+  const change = (id: number, p: { length?: number; width?: number }) => patch({ custom: pieces.map((x) => (x.id === id ? { ...x, ...p } : x)) });
+  const start = () => {
+    const first = firstOffcut(cuts);
+    if (!first) return;
+    // From the board we are looking at, so keeping an offcut never changes it.
+    set((x) => withBoard(withFeature(x, t.id, "cut", { ...x.features[t.id].cut!, keep: true, custom: [{ id: 1, ...first }] }), t.id, plan.ok && plan.pieces.length === 1 ? plan.pieces[0].board : null));
+  };
+  const lock = custom ? "Fixed while you keep offcuts in a custom size" : undefined;
   return (
     <Panel id="cut" costs={[["First Cut", FEES.firstCut], ["Additional Cuts", FEES.nextCut]]}>
       <Sub>Cut dimensions</Sub>
       <Tip>Blade loss: 4mm per cut. Size tolerance: ±1–2mm.</Tip>
+      <CutFrom d={d} t={t} />
       <Fields>
-        <Field label="Length" value={t.length} min={300} bad={wrong.some((i) => i.top === t.id && i.field === "length")} onChange={(length) => size({ length })} hint="Min. 300mm, ±2mm tolerance" />
-        <Field label="Width" value={t.depth} min={200} bad={wrong.some((i) => i.top === t.id && i.field === "depth")} onChange={(depth) => size({ depth })} hint="Min. 200mm, ±2mm tolerance" />
+        <Field label="Length" value={t.length} min={min.length} off={custom} bad={wrong.some((i) => i.top === t.id && i.field === "length")} onChange={(length) => size({ length })} hint={lock ?? `Min. ${min.length}mm, ±2mm tolerance`} />
+        <Field label="Width" value={t.depth} min={min.depth} off={custom} bad={wrong.some((i) => i.top === t.id && i.field === "depth")} onChange={(depth) => size({ depth })} hint={lock ?? `Min. ${min.depth}mm, ±2mm tolerance`} />
       </Fields>
       {!t.free && <p className="-mt-2 text-[13px] text-ink-2">This is the finished size, after the gap at the wall and any corner.</p>}
       {wrong.map((i) => (
         <Problem key={i.title} issue={i} />
       ))}
-      {biggest && (
-        <Group title="Offcut Available" side={offcuts.map((o) => `${o.length} × ${o.width}mm`).join(", ")}>
+      {/* One worktop has its whole board drawn on the plan. A kitchen has no room for that. */}
+      {d.shape !== "single" && !wrong.length && <BoardMap d={d} t={t} />}
+      {(available || custom) && !wrong.length && (
+        <Group title="Offcut Available" side={plan.ok ? plan.offcuts.map((o) => `${mm(o.length)} × ${mm(o.width)}mm`).join(", ") : undefined}>
           <p>Do you want to receive the offcut?</p>
           <div className="grid grid-cols-2 gap-2">
             <RadioCard name={`${name}k`} on={f.keep} onChange={() => patch({ keep: true })} title="Yes" detail="Keep offcut" />
@@ -327,25 +397,45 @@ function CutPanel() {
               <p className="pt-2">How would you prefer to receive the offcut?</p>
               <div className="grid grid-cols-2 gap-2">
                 <RadioCard name={`${name}h`} on={!f.custom} onChange={() => patch({ custom: null })} title="As it is" detail="Receive as it is" />
-                <RadioCard name={`${name}h`} on={!!f.custom} onChange={() => patch({ custom: [{ id: 1, ...biggest }] })} title="Custom size" detail={`${pounds(FEES.nextCut)}/cut`} />
+                <RadioCard name={`${name}h`} on={custom} onChange={start} title="Custom size" detail={<span className="text-ink">{pounds(FEES.nextCut)}/cut</span>} />
               </div>
-              {pieces.map((p, i) => (
-                <Item key={p.id} title={`Offcut Size${pieces.length > 1 ? ` ${i + 1}` : ""}`} onRemove={pieces.length > 1 ? () => patch({ custom: pieces.filter((x) => x.id !== p.id) }) : undefined}>
-                  <Fields>
-                    <Field label="Length" value={p.length} min={20} max={Math.max(...offcuts.map((o) => o.length))} hint="Min. 20mm" onChange={(length) => patch({ custom: pieces.map((x) => (x.id === p.id ? { ...x, length } : x)) })} />
-                    <Field label="Width" value={p.width} min={20} max={Math.max(...offcuts.map((o) => o.width))} hint="Min. 20mm" onChange={(width) => patch({ custom: pieces.map((x) => (x.id === p.id ? { ...x, width } : x)) })} />
-                  </Fields>
-                </Item>
-              ))}
-              {f.custom && (
-                <More off={pieces.length >= 6} onClick={() => patch({ custom: [...pieces, { id: nextId(pieces), length: 20, width: 20 }] })}>
-                  Add another offcut
-                </More>
+            </>
+          )}
+          {custom && (
+            <>
+              <Tip>
+                Each offcut can be up to{" "}
+                {[most.length >= OFFCUT_MIN && `${mm(most.length)}mm long at full width`, most.width >= OFFCUT_MIN && `${mm(most.width)}mm wide at full length`].filter(Boolean).join(", or up to ")}. All kept offcuts must fit on the board together.
+              </Tip>
+              {pieces.map((p, i) => {
+                const bad = (p.length > 0 || p.width > 0) && misfit.some((x) => x.item === p.id);
+                const extras = Object.entries(p.features ?? {}).filter(([, v]) => v).length;
+                return (
+                  <Item key={p.id} title={pieces.length > 1 ? `Offcut Size ${i + 1}` : "Offcut Size"} name={`offcut ${i + 1}`} onRemove={pieces.length > 1 ? () => patch({ custom: pieces.filter((x) => x.id !== p.id) }) : undefined}>
+                    <Fields>
+                      <Field label="Length" value={p.length} min={OFFCUT_MIN} bad={bad} hint={`Min. ${OFFCUT_MIN}mm`} onChange={(length) => change(p.id, { length })} />
+                      <Field label="Width" value={p.width} min={OFFCUT_MIN} bad={bad} hint={`Min. ${OFFCUT_MIN}mm`} onChange={(width) => change(p.id, { width })} />
+                    </Fields>
+                    {extras > 0 && <p className="text-[13px] text-ink-2">Has {extras === 1 ? "1 feature" : `${extras} features`}. Removing this offcut removes {extras === 1 ? "it" : "them"} too.</p>}
+                  </Item>
+                );
+              })}
+              <More off={pieces.length >= MOST_OFFCUTS || !more} onClick={() => patch({ custom: [...pieces, { id: nextId(pieces), length: 0, width: 0 }] })}>
+                Add another offcut
+              </More>
+              {pieces.length >= MOST_OFFCUTS ? (
+                <p className="text-ink-2">You can keep up to {MOST_OFFCUTS} offcuts from one board.</p>
+              ) : (
+                !more && !misfit.length && <p className="text-ink-2">No material is left on the board for another offcut.</p>
               )}
+              {!misfit.length && <Note>Each one becomes a piece of its own. Add this first, then pick the offcut to give it features.</Note>}
             </>
           )}
         </Group>
       )}
+      {[...misfit.filter((i) => !pieces.some((p) => p.id === i.item && !p.length && !p.width)), ...spoiled].map((i) => (
+        <Problem key={i.title} issue={i} />
+      ))}
     </Panel>
   );
 }
@@ -421,10 +511,9 @@ function OilPanel() {
 }
 
 function BarPanel() {
-  const { d, t, f, patch } = useFeature("bar");
+  const { t, f, patch } = useFeature("bar");
   const name = useId();
   if (!f) return null;
-  const plan = planOf(d, t);
   return (
     <Panel id="bar">
       <div className="space-y-2.5">
@@ -436,7 +525,7 @@ function BarPanel() {
             onChange={() => patch({ brackets: n })}
             title={`T-Bar Steel Reinforcement - ${n} ${n === 1 ? "Bracket" : "Brackets"}`}
             detail={n === 2 ? <span className="mt-1 inline-block rounded bg-[#f2c14e] px-1.5 py-0.5 text-xs font-semibold text-ink">Most popular</span> : undefined}
-            side={pounds(barPrice(n, t, plan))}
+            side={pounds(barPrice(n, t))}
           />
         ))}
       </div>
@@ -710,13 +799,13 @@ const Addon = ({ title, now, was, on, onChange }: { title: string; now: number |
   </button>
 );
 
-function Item({ title, onRemove, children }: { title: string; onRemove?: () => void; children: ReactNode }) {
+function Item({ title, name = title.toLowerCase(), onRemove, children }: { title: string; name?: string; onRemove?: () => void; children: ReactNode }) {
   return (
     <section className="space-y-3 rounded-lg border border-line p-3.5">
       <div className="flex min-h-6 items-center justify-between">
         <h2 className="text-base font-semibold">{title}</h2>
         {onRemove && (
-          <button type="button" aria-label={`Remove ${title.toLowerCase()}`} onClick={onRemove} className="-my-2.5 -mr-2 grid size-11 place-items-center text-bad">
+          <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className="-my-2.5 -mr-2 grid size-11 place-items-center text-bad">
             <Icon name="bin" size={18} />
           </button>
         )}

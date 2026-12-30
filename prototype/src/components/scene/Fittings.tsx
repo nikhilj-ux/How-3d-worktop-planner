@@ -6,7 +6,7 @@ import type { Layout, Top } from "@/lib/layout";
 import { grooveColor } from "@/lib/looks";
 import { barsAt, barSpan } from "@/lib/outline";
 import { boxOf, tapPoint } from "@/lib/rules";
-import { useStore } from "@/store";
+import { useStore, workOn } from "@/store";
 import { bowl, M, rim, tapCurvePoints, topMatrix, UNIT_TOP } from "./geometry";
 
 const BLACK = "#1c1d1e";
@@ -92,7 +92,7 @@ function Tap({ at }: { at: [number, number, number] }) {
 
 /** Drainage grooves, drawn as lines just above the worktop, in the colour of what is under its surface. */
 function Grooves({ top, x, y, long, wide, z }: { top: Top; x: number; y: number; long: number; wide: number; z: number }) {
-  const color = useStore((s) => grooveColor(stuffOf(s.design, top.id).product));
+  const color = useStore((s) => grooveColor(stuffOf(workOn(s), top.id).product));
   const n = 7;
   return Array.from({ length: n }, (_, i) => (
     <mesh key={i} position={[x * M, (y - wide / 2 + (wide * (i + 0.5)) / n) * M, z * M + 0.0004]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.04]}>

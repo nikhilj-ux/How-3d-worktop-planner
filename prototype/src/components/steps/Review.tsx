@@ -1,7 +1,7 @@
 "use client";
 import { Button, Heading, Icon, LinkButton } from "@/components/ui";
 import { pounds } from "@/lib/catalogue";
-import { isMixed, noFeatures, withFeature } from "@/lib/design";
+import { isMixed, noFeatures, offcutDesign, offcutsOf, pieceKey, topName, withFeature, type TopId } from "@/lib/design";
 import { numbers } from "@/lib/drawing";
 import { layout } from "@/lib/layout";
 import { allWhole, quote } from "@/lib/pricing";
@@ -14,7 +14,8 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
   const pointed = useStore((s) => s.pointed);
   const q = quote(d);
   const { tops } = layout(d);
-  const off = q.offcuts[0];
+  // Those kept in a custom size are pieces of their own, in the list above.
+  const off = q.offcuts.find((o) => !offcutsOf(d, o.top).length);
   const mixed = isMixed(d);
   const names = [...new Set(q.groups.flatMap((g) => g.worktop ?? []))];
   const someWhole = q.groups.some((g) => g.whole);
@@ -24,22 +25,26 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
       <Heading title="Your Custom Worktop Summary" text={names.join(" and ")} />
       <div className="divide-y divide-line border-y border-line">
         {q.groups.map((g) => {
-          const t = tops.find((x) => x.id === g.id);
-          const num = t ? numbers(d, t) : {};
+          const own = g.offcut === undefined ? d : offcutDesign(d, g.id as TopId, g.offcut)!;
+          const t = g.offcut === undefined ? tops.find((x) => x.id === g.id) : layout(own).tops[0];
+          const num = t ? numbers(own, t) : {};
+          const piece = pieceKey(g.id as TopId, g.offcut);
           return (
-          <section key={g.id} className="py-3.5">
+          <section key={piece} className="py-3.5">
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-base font-semibold">
                 {g.title}
-                {mixed && g.worktop && <span className="block text-sm font-normal">{g.worktop}</span>}
-                {g.size && <span className="block text-sm font-normal text-ink-2">Main cut: {g.size}</span>}
+                {mixed && g.worktop && g.offcut === undefined && <span className="block text-sm font-normal">{g.worktop}</span>}
+                {g.size && <span className="block text-sm font-normal text-ink-2">
+                    {g.offcut === undefined ? "Main cut" : "Additional cut"}: {g.size}
+                  </span>}
               </h2>
               {g.price !== null && <span className="font-semibold">{pounds(g.price)}</span>}
             </div>
             <ul className="mt-1.5">
               {g.lines.map((l, i) => {
                 const n = l.id && num[l.id];
-                const on = !!n && pointed === `${g.id}:${l.id}`;
+                const on = !!n && pointed === `${piece}:${l.id}`;
                 const row = (
                   <>
                     {/* The same number is on the cutting drawing. */}
@@ -53,9 +58,9 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
                 );
                 const look = "-mx-2 flex gap-3 rounded-lg px-2 py-1.5 text-left";
                 return (
-                  <li key={i} id={l.id && `line-${g.id}-${l.id}`} className="scroll-my-4">
+                  <li key={i} id={l.id && `line-${piece}-${l.id}`} className="scroll-my-4">
                     {n ? (
-                      <button type="button" aria-pressed={on} title="Show on the drawing" onClick={() => pointAt(t!.id, l.id!, "drawing")} className={`${look} w-[calc(100%+16px)] ${on ? "bg-leaf-soft" : "hover:bg-soft"}`}>
+                      <button type="button" aria-pressed={on} title="Show on the drawing" onClick={() => pointAt(piece, l.id!, "drawing")} className={`${look} w-[calc(100%+16px)] ${on ? "bg-leaf-soft" : "hover:bg-soft"}`}>
                         {row}
                       </button>
                     ) : (
@@ -64,7 +69,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
                   </li>
                 );
               })}
-              {!g.lines.length && <li className="text-ink-2">{g.whole ? "Whole boards, for your fitter to cut" : "Stock size, no cutting needed"}</li>}
+              {!g.lines.length && g.offcut === undefined && <li className="text-ink-2">{g.whole ? "Whole boards, for your fitter to cut" : "Stock size, no cutting needed"}</li>}
             </ul>
           </section>
           );
@@ -75,7 +80,7 @@ export function ReviewStep({ onSave, onQuote }: { onSave: () => void; onQuote: (
         <div className="flex items-center justify-between gap-3 rounded-lg bg-leaf-soft p-3.5">
           <div>
             <p className="font-semibold">
-              Offcut Available: {off.length} × {off.width}mm
+              Offcut Available{tops.length > 1 ? `, ${topName(d, off.top)}` : ""}: {off.length} × {off.width}mm
             </p>
             <p>Do you want to receive the offcut?</p>
           </div>

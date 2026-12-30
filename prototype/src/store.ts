@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { newDesign, readDesign, singleDesign, slim, withShape, type Design, type FeatureId, type Shape, type TopId } from "@/lib/design";
+import { newDesign, offcutDesign, offcutsOf, readDesign, singleDesign, slim, withOffcut, withoutCut, withFeature, withShape, type Design, type FeatureId, type Shape, type TopId } from "@/lib/design";
+import { TOOL } from "@/lib/features";
 import { topIds } from "@/lib/layout";
 import { issues, ready } from "@/lib/rules";
 
@@ -38,13 +39,19 @@ interface State {
   guideSeen: boolean;
   /** The worktop being measured or given features. */
   top: TopId;
+  /** The offcut from that worktop being given features, or null for the worktop itself. */
+  offcut: number | null;
+  /** What was just added or removed, said for a moment. */
+  said: { text: string; n: number } | null;
   /** Counts up to ask the camera to return to its starting place. */
   refit: number;
   zoom: { by: number; n: number };
   hasSaved: boolean;
-  /** The feature picked out on the cutting drawing and in the list: "A:sink". */
+  /** The feature picked out on the cutting drawing and in the list: "A:sink", or "A.1:sink" on an offcut. */
   pointed: string | null;
   set: (next: Design | ((d: Design) => Design)) => void;
+  /** Changes the piece being worked on: the whole design, or one offcut seen as a worktop of its own. */
+  edit: (next: Design | ((d: Design) => Design)) => void;
   hold: () => void;
   release: () => void;
   undo: () => void;
@@ -57,7 +64,9 @@ interface State {
   showGuide: (on: boolean) => void;
   /** Closes the panel, keeping the changes or putting things back. */
   close: (keep: boolean) => void;
-  pickTop: (t: TopId) => void;
+  pickTop: (t: TopId, offcut?: number | null) => void;
+  /** Takes a feature off the piece being worked on. */
+  remove: (id: FeatureId) => void;
   zoomBy: (n: number) => void;
   fit: () => void;
   startNew: () => void;
@@ -106,7 +115,12 @@ export function save(d: Design): boolean {
 
 export const useStore = create<State>()((set, get) => {
   /** Keep the picked worktop valid for this design. */
-  const tidy = (d: Design): Partial<State> => ({ top: topIds(d).includes(get().top) ? get().top : "A" });
+  const tidy = (d: Design): Partial<State> => {
+    const { top, offcut } = get();
+    if (!topIds(d).includes(top)) return { top: "A", offcut: null };
+    return { top, offcut: offcutsOf(d, top).some((o) => o.id === offcut) ? offcut : null };
+  };
+  const say = (text: string) => ({ said: { text, n: (get().said?.n ?? 0) + 1 } });
   return {
     design: newDesign(),
     past: [],
@@ -120,6 +134,8 @@ export const useStore = create<State>()((set, get) => {
     guide: false,
     guideSeen: false,
     top: "A",
+    offcut: null,
+    said: null,
     refit: 0,
     zoom: { by: 0, n: 0 },
     hasSaved: false,
@@ -129,6 +145,19 @@ export const useStore = create<State>()((set, get) => {
       const d = typeof next === "function" ? next(design) : next;
       if (d === design) return;
       set({ design: d, ...(held ? {} : { past: [...past.slice(-60), design], future: [] }), ...tidy(d) });
+    },
+    edit: (next) => {
+      const { design, top, offcut } = get();
+      if (offcut === null) return get().set(next);
+      const was = workOn(get());
+      const now = typeof next === "function" ? next(was) : next;
+      if (now !== was) get().set(withOffcut(design, top, offcut, now.features.A));
+    },
+    remove: (id) => {
+      const { top, offcut } = get();
+      if (id === "cut") get().set((d) => withoutCut(d, top));
+      else get().edit((d) => withFeature(d, offcut === null ? top : "A", id, null));
+      set({ ...say(`${TOOL[id].name} removed`), refit: get().refit + 1 });
     },
     hold: () => {
       if (!get().held) set({ held: get().design });
@@ -154,20 +183,22 @@ export const useStore = create<State>()((set, get) => {
       get().set((d) => withShape(d, shape)),
     go: (step) => {
       // Moving on keeps a feature that is finished, and drops one that is not.
-      const { panel, design, top } = get();
-      get().close(panel === "upstands" || (!!panel && ready(design.features[top], panel) && !issues(design).some((i) => i.target === panel && i.top === top)));
-      set({ step, pointed: null, view: VIEW_FOR[step], furthest: Math.max(get().furthest, stepNo(step)), refit: get().refit + 1 });
+      const { panel } = get();
+      const d = workOn(get());
+      const top = workTop(get());
+      get().close(panel === "upstands" || (!!panel && ready(d.features[top], panel) && !issues(d).some((i) => (i.target === panel || panel === "cut") && i.top === top)));
+      set({ step, offcut: null, pointed: null, view: VIEW_FOR[step], furthest: Math.max(get().furthest, stepNo(step)), refit: get().refit + 1 });
     },
     look: (view) => set({ view, refit: get().refit + 1 }),
     open: (panel, start) => {
       get().close(false);
       const { design, past, refit } = get();
-      if (start) get().set(start);
+      if (start) get().edit(start);
       set({ panel, guide: false, guideSeen: false, before: { design, past }, view: VIEW_OF[panel], refit: refit + 1 });
     },
     showGuide: (guide) => set({ guide, guideSeen: !guide }),
     close: (keep) => {
-      const { before, design, refit } = get();
+      const { before, design, refit, panel } = get();
       if (!before) return;
       const same = design === before.design;
       set({
@@ -177,18 +208,19 @@ export const useStore = create<State>()((set, get) => {
         held: null,
         view: "3d",
         refit: refit + 1,
+        ...(keep && !same && panel && panel !== "upstands" ? say(`${TOOL[panel].name} added`) : {}),
         ...(keep ? (same ? {} : { past: [...before.past, before.design], future: [] }) : { design: before.design, past: before.past, future: [], ...tidy(before.design) }),
       });
     },
-    pickTop: (top) => set({ top }),
+    pickTop: (top, offcut = null) => set({ top, offcut }),
     zoomBy: (by) => set({ zoom: { by, n: get().zoom.n + 1 } }),
     fit: () => set({ refit: get().refit + 1 }),
     startNew: () => {
-      set({ design: newDesign(), past: [], future: [], furthest: 0, top: "A", panel: null, before: null, guide: false });
+      set({ design: newDesign(), past: [], future: [], furthest: 0, top: "A", offcut: null, panel: null, before: null, guide: false });
       get().go("layout");
     },
     startSingle: (product) => {
-      set({ design: singleDesign(product), past: [], future: [], furthest: 0, top: "A", panel: null, before: null, guide: false });
+      set({ design: singleDesign(product), past: [], future: [], furthest: 0, top: "A", offcut: null, panel: null, before: null, guide: false });
       get().go(product ? "measure" : "material");
     },
     load: (d) => {
@@ -199,14 +231,26 @@ export const useStore = create<State>()((set, get) => {
   };
 });
 
+let last: { design: Design; top: TopId; offcut: number; own: Design | null } | null = null;
+type Work = Pick<State, "design" | "top" | "offcut">;
+/** The piece being worked on: the whole design, or one offcut seen as a worktop of its own. */
+export function workOn({ design, top, offcut }: Work): Design {
+  if (offcut === null) return design;
+  // The same answer for the same design, so nothing is drawn twice.
+  if (last?.design !== design || last.top !== top || last.offcut !== offcut) last = { design, top, offcut, own: offcutDesign(design, top, offcut) };
+  return last.own ?? design;
+}
+/** The worktop to change in it. An offcut is always "A". */
+export const workTop = (s: Work): TopId => (s.offcut === null || !offcutsOf(s.design, s.top).some((o) => o.id === s.offcut) ? s.top : "A");
+
 /** Picks out a feature on the drawing and in the list, or lets it go again. Then brings the other one into view. */
-export function pointAt(top: TopId, id: FeatureId, show: "list" | "drawing") {
-  const key = `${top}:${id}`;
+export function pointAt(piece: string, id: FeatureId, show: "list" | "drawing") {
+  const key = `${piece}:${id}`;
   const { pointed, view, look } = useStore.getState();
   if (show === "drawing" && view !== "cut") look("cut");
   else if (pointed === key) return useStore.setState({ pointed: null });
   useStore.setState({ pointed: key });
-  if (show === "list") document.getElementById(`line-${top}-${id}`)?.scrollIntoView({ block: "nearest" });
+  if (show === "list") document.getElementById(`line-${piece}-${id}`)?.scrollIntoView({ block: "nearest" });
 }
 
 /** The design as it would be ordered: without a feature that is still being filled in. */

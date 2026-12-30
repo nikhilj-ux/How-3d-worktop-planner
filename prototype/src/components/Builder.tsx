@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Button, Icon, LinkButton } from "@/components/ui";
 import { isProduct, pounds } from "@/lib/catalogue";
 import { layout } from "@/lib/layout";
-import { featureLine, quote } from "@/lib/pricing";
+import { cutTotal, featureLine, quote } from "@/lib/pricing";
 import { issues, needsJoin, ready, topOf, type Issue } from "@/lib/rules";
-import { fromLink, save, settled, stepsFor, toLink, useStore, type View } from "@/store";
+import { fromLink, save, settled, stepsFor, toLink, useStore, workOn, workTop, type View } from "@/store";
 import { CuttingDrawing } from "./CuttingDrawing";
 import { FallbackPlan } from "./FallbackPlan";
 import { FeaturesStep } from "./steps/Features";
@@ -107,6 +107,30 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 const float = "bg-white shadow-float";
 
+/** Says what was just added or removed, then goes. */
+function Said() {
+  const said = useStore((s) => s.said);
+  const [gone, setGone] = useState(0);
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setGone(said.n), 2600);
+    return () => clearTimeout(t);
+  }, [said]);
+  const show = !!said && gone !== said.n;
+  return (
+    <div role="status" className="pointer-events-none absolute inset-x-0 bottom-20 z-20 flex justify-center px-4 max-[899px]:bottom-7">
+      {show && (
+        <p className="flex items-center gap-2.5 rounded-lg bg-ink px-4 py-3 font-semibold text-white shadow-float">
+          <span className="grid size-6 place-items-center rounded-full bg-leaf">
+            <Icon name="check" size={14} />
+          </span>
+          {said.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Viewport({ small, no3d }: { small: boolean; no3d: boolean }) {
   const s = useStore();
   const [lost, setLost] = useState(false);
@@ -190,7 +214,7 @@ function useFooter(openBasket: () => void): Footer {
   const joins = needsJoin(d);
   const n = layout(d).tops.length;
   const fix = (i: Issue) => {
-    s.pickTop(i.top);
+    s.pickTop(i.top, i.offcut);
     s.open(i.target!);
   };
 
@@ -208,12 +232,19 @@ function useFooter(openBasket: () => void): Footer {
   if (s.step === "features") {
     if (s.panel === "upstands") return { note: "Total so far, inc. VAT", big: total, label: "Done", act: () => s.close(true), cancel: () => s.close(false) };
     if (s.panel) {
-      const { panel, top } = s;
+      const { panel, offcut } = s;
+      const own = workOn(s);
+      const top = workTop(s);
       if (s.guide) return { note: "", big: "", label: "Back to your feature", act: () => s.showGuide(false) };
-      const wrong = panel === "cut" ? sizes.length > 0 : cuts.some((i) => i.target === panel && i.top === top);
-      const ok = ready(d.features[top], panel) && !wrong;
-      const line = featureLine(d, topOf(d, top)!, panel);
-      return { note: "Adds to your total", big: pounds(line?.price ?? 0), label: "Add feature to worktop", off: !ok, act: () => s.close(true), cancel: () => s.close(false) };
+      // A cut must not spoil anything already on the worktop or its offcuts, as on live.
+      const wrong = panel === "cut" ? sizes.length > 0 || cuts.some((i) => i.top === top) : issues(own).some((i) => i.target === panel && i.top === top && i.offcut === undefined);
+      const t = topOf(own, top)!;
+      const line = featureLine(own, t, panel);
+      // Nothing to add until the size is different.
+      const same = panel === "cut" && !line && JSON.stringify(d.sizes) === JSON.stringify(s.before?.design.sizes);
+      const ok = ready(own.features[top], panel) && !wrong && !same;
+      const adds = panel === "cut" ? cutTotal(d, t) : (line?.price ?? 0);
+      return { note: "Adds to your total", big: pounds(adds), label: offcut === null ? "Add feature to worktop" : "Add to Offcut", off: !ok, act: () => s.close(true), cancel: () => s.close(false) };
     }
     if (cuts.length) return { note: "One feature needs moving", big: total, label: "Show me", act: () => fix(cuts[0]) };
     return { note: "Total inc. VAT", big: total, label: "Continue Order Summary", act: () => s.go("review") };
@@ -333,6 +364,7 @@ export function Builder() {
           )}
           <section aria-label="Your design" className={`relative min-h-0 bg-room ${small ? (folded ? "flex-1" : "h-[42%] shrink-0") : "min-w-0 flex-1"}`}>
             <Viewport small={small} no3d={!canDraw} />
+            <Said />
           </section>
           <section aria-label="Your choices" className={`flex min-h-0 flex-col bg-white ${small ? `z-20 -mt-4 rounded-t-2xl shadow-float ${folded ? "" : "flex-1"}` : "w-[440px] shrink-0 border-l border-line"}`}>
             {small && (

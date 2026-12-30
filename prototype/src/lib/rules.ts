@@ -1,8 +1,9 @@
 // What can and cannot be cut. Cut-out rules and their wording are the live builder's.
 import { mm, productOf, thicknesses } from "./catalogue";
-import { stuffOf, topName, USUAL_FRONT, HOB_SIZE, withFeature, type Box, type Design, type FeatureId, type Features, type Hole, type SinkTap, type TopId } from "./design";
+import { offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, USUAL_FRONT, HOB_SIZE, withBoard, withFeature, withOffcut, type Box, type Design, type FeatureId, type Features, type Hole, type SinkTap, type TopId } from "./design";
 import { allowance, corners, islandClearance, layout, type Top } from "./layout";
-import { longestBoard, planOf, type TopPlan } from "./pricing";
+import { fit, mostLeft, OFFCUT_MIN } from "./offcuts";
+import { cutsOf, longestBoard, planOf, type TopPlan } from "./pricing";
 
 /** The live builder's least distances from a cut-out to the edge of the worktop. */
 export const END_GAP = 100;
@@ -18,6 +19,8 @@ export const SINK_RADIUS_MIN = 5;
 /** Live does not know about these: from the calculator. */
 export const JOIN_GAP = 50;
 const MAX_WALL = 6000;
+/** The smallest worktop. In a kitchen it has to be worth fitting. On its own, live cuts them down to 20mm. */
+export const least = (d: Pick<Design, "shape">) => (d.shape === "single" ? { length: OFFCUT_MIN, depth: OFFCUT_MIN } : { length: 300, depth: 200 });
 /** Room to stand between the two sides of a U. */
 export const WALKWAY = 600;
 /** A worktop must carry on this far past the one it meets. */
@@ -28,6 +31,8 @@ export type Field = "length" | "depth" | "left" | "back" | "w" | "d" | "dia" | "
 export interface Issue {
   step: "measure" | "features";
   top: TopId;
+  /** The offcut it is about, when it is not about the worktop itself. */
+  offcut?: number;
   target?: FeatureId;
   /** Which hole or cut, when there can be several. */
   item?: number;
@@ -204,18 +209,23 @@ function shapeIssues(d: Design, top: Top): Issue[] {
   const out: Issue[] = [];
   const base = { step: "features" as const, top: top.id };
   const half = Math.floor(top.depth / 2);
+  // Live lets two deep ends run past each other on a short piece. Nobody could cut that.
+  const along = (ends: number) => (top.length / ends < half ? { most: Math.floor(top.length / ends), why: ends > 1 ? "half the length" : "the length" } : { most: half, why: "half the width" });
   if (f.ellipse?.ends.length) {
     for (const end of f.ellipse.ends)
       if (f.radius?.corners.some((c) => c.endsWith(end)))
         out.push({ ...base, target: "ellipse", title: `Ellipse end and radius corner can't both be applied to the ${end} end` });
-    if (!f.ellipse.later && (f.ellipse.depth < ELLIPSE_MIN || f.ellipse.depth > half))
-      out.push({ ...base, target: "ellipse", field: "depth", title: `Ellipse end: depth must be between ${ELLIPSE_MIN}mm and ${half}mm (half the width)` });
+    const { most, why } = along(f.ellipse.ends.length);
+    if (!f.ellipse.later && most < ELLIPSE_MIN) out.push({ ...base, target: "ellipse", field: "depth", title: `Ellipse end: this piece is too small. The depth must be at least ${ELLIPSE_MIN}mm, and no more than ${why}` });
+    else if (!f.ellipse.later && (f.ellipse.depth < ELLIPSE_MIN || f.ellipse.depth > most))
+      out.push({ ...base, target: "ellipse", field: "depth", title: `Ellipse end: depth must be between ${ELLIPSE_MIN}mm and ${most}mm (${why})` });
   }
   if (f.radius && !f.radius.later)
     for (const c of f.radius.corners) {
       const r = f.radius.r[c];
-      if (r !== undefined && (r < RADIUS_MIN || r > half)) {
-        out.push({ ...base, target: "radius", field: "radius", title: `Radius corner: radius must be between ${RADIUS_MIN}mm and ${half}mm (half the width)` });
+      const { most, why } = along(f.radius.corners.some((x) => x !== c && x.split("-")[0] === c.split("-")[0]) ? 2 : 1);
+      if (r !== undefined && (r < RADIUS_MIN || r > most)) {
+        out.push({ ...base, target: "radius", field: "radius", title: `Radius corner: radius must be between ${RADIUS_MIN}mm and ${most}mm (${why})` });
         break;
       }
     }
@@ -279,6 +289,9 @@ export function ready(f: Features, id: FeatureId): boolean {
 
 function sizeIssues(d: Design): Issue[] {
   const out: Issue[] = [];
+  // An offcut's size is checked with the board it comes from.
+  if (d.offcut) return out;
+  const min = least(d);
   for (const t of layout(d).tops) {
     const size = d.sizes[t.id];
     const base = { step: "measure" as const, top: t.id };
@@ -288,12 +301,26 @@ function sizeIssues(d: Design): Issue[] {
       out.push({ ...base, field: "length", title: "That is over 6 metres", detail: "Please check this number, or call us on 01727 260688." });
       continue;
     }
-    if (size.length - off < 300) {
-      out.push({ ...base, field: "length", title: "That is too short", detail: `The shortest worktop we cut is 300mm, so type at least ${mm(300 + off)}mm.` });
+    if (size.length - off < min.length) {
+      out.push({ ...base, field: "length", title: "That is too short", detail: `The shortest worktop we cut is ${min.length}mm, so type at least ${mm(min.length + off)}mm.` });
       continue;
     }
-    if (size.depth < 200) {
-      out.push({ ...base, field: "depth", title: "That is too narrow", detail: "Type at least 200mm." });
+    if (size.depth < min.depth) {
+      out.push({ ...base, field: "depth", title: "That is too narrow", detail: `Type at least ${min.depth}mm.` });
+      continue;
+    }
+    const picked = pickedBoard(d, t.id);
+    if (picked && (t.length > picked.length || t.depth > picked.width)) {
+      const long = t.length > picked.length;
+      const other = planOf(withBoard(d, t.id, null), t);
+      out.push({
+        ...base,
+        field: long ? "length" : "depth",
+        title: long
+          ? `Cut to size: length (${t.length}mm) exceeds the stock board's length (${picked.length}mm)`
+          : `Cut to size: width (${t.depth}mm) exceeds the stock board's width (${picked.width}mm)`,
+        fix: other.ok && !offcutsOf(d, t.id).length ? { label: other.pieces.length > 1 ? "Make it from two boards" : "Use a bigger board", design: withBoard(d, t.id, null) } : undefined,
+      });
       continue;
     }
     const plan = planOf(d, t);
@@ -355,6 +382,40 @@ function clashes(d: Design): Issue[] {
   ];
 }
 
+/** The offcuts kept from one worktop: whether they fit on the board together, in live's words. */
+function offcutIssues(d: Design, t: Top): Issue[] {
+  const all = offcutsOf(d, t.id);
+  if (!all.length) return [];
+  const base = { step: "features" as const, top: t.id, target: "cut" as FeatureId };
+  const small = all.findIndex((o) => o.length < OFFCUT_MIN || o.width < OFFCUT_MIN);
+  const cuts = cutsOf(planOf(d, t), t);
+  const { bad } = fit(cuts, all);
+  if (bad) {
+    const most = mostLeft(cuts);
+    const each = [most.length >= OFFCUT_MIN && `max ${most.length}mm long at full width`, most.width >= OFFCUT_MIN && `max ${most.width}mm wide at full length`].filter(Boolean).join(", or ");
+    return [
+      {
+        ...base,
+        item: all[bad.at].id,
+        title: bad.alone
+          ? `Offcut ${bad.at + 1}: doesn't fit in the material remaining from the stock board after this cut${each ? ` (${each})` : ""}`
+          : `Offcut ${bad.at + 1}: doesn't fit in the material left after the main cut and the earlier kept offcuts. Make it smaller, remove it, or decline an earlier offcut`,
+      },
+    ];
+  }
+  if (small >= 0) return [{ ...base, item: all[small].id, title: `Offcut ${small + 1}: length and width must be at least ${OFFCUT_MIN}mm` }];
+  // Anything wrong with a feature on an offcut, named the way live does.
+  return all.flatMap((o, i) =>
+    issues(offcutDesign(d, t.id, o.id)!).map((x) => ({
+      ...x,
+      top: t.id,
+      offcut: o.id,
+      title: `Offcut ${i + 1}: ${x.title}`,
+      fix: x.fix && { label: x.fix.label, design: withOffcut(d, t.id, o.id, x.fix.design.features.A) },
+    })),
+  );
+}
+
 /** Worktops longer than one board that still need the customer's yes to a joint. */
 export function needsJoin(d: Design): { top: TopId; plan: Extract<TopPlan, { ok: true }>; over: number; longest: number }[] {
   return layout(d).tops.flatMap((t) => {
@@ -375,6 +436,7 @@ export function issues(d: Design): Issue[] {
       ...cutoutIssues(d, t, "sink"),
       ...(d.features[t.id].holes?.items ?? []).map((h, i) => holeIssue(d, t, h, i + 1)).filter((x): x is Issue => !!x),
       ...shapeIssues(d, t),
+      ...(sizes.some((i) => i.top === t.id) ? [] : offcutIssues(d, t)),
     ]),
   ];
 }

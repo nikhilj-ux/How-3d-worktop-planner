@@ -41,6 +41,8 @@ export interface Dashed {
   shapes: P[][];
 }
 export interface Drawing {
+  /** Which piece it is: a worktop, "A", or an offcut from it, "A.1". */
+  key: string;
   top: TopId;
   length: number;
   depth: number;
@@ -92,7 +94,7 @@ function known(d: Design, t: Top): Design {
 const CONFIRM = "To confirm";
 const letter = (n: number, i: number, of: number) => (of > 1 ? n + String.fromCharCode(97 + i) : String(n));
 
-export function drawing(d: Design, tops: Top[], t: Top): Drawing {
+export function drawing(d: Design, tops: Top[], t: Top, key: string = t.id): Drawing {
   const { length: L, depth: D } = t;
   const f = d.features[t.id];
   const num = numbers(d, t);
@@ -166,7 +168,7 @@ export function drawing(d: Design, tops: Top[], t: Top): Drawing {
   if (num.ellipse)
     for (const end of f.ellipse!.ends) {
       const { later } = f.ellipse!;
-      const q = Math.min(f.ellipse!.depth, L / 2);
+      const q = Math.min(f.ellipse!.depth, f.ellipse!.ends.length > 1 ? L / 2 : L);
       const right = end === "right";
       marks.push({ id: "ellipse", n: `${num.ellipse}`, text: later ? CONFIRM : "Ellipse", dims: later ? [] : [{ side: "bottom", stops: right ? [L - q, L] : [0, q] }], box: { x: right ? L - q : 0, y: D / 2 - 1, w: q, h: 2 }, later, beside: true });
     }
@@ -238,7 +240,7 @@ export function drawing(d: Design, tops: Top[], t: Top): Drawing {
         });
       }
 
-  return { top: t.id, length: L, depth: D, pieces: outline(sure, t), marks, lines, under, edges, joins, ghost: !!(num.angled || num.ellipse || num.radius) };
+  return { key, top: t.id, length: L, depth: D, pieces: outline(sure, t), marks, lines, under, edges, joins, ghost: !!(num.angled || num.ellipse || num.radius) };
 }
 
 // ---------- on the page, in pixels ----------
@@ -247,6 +249,8 @@ const ROW = 26;
 /** Between the worktop and its first measuring line, where "Front" and "Joins Worktop B" go. */
 const NEAR = 22;
 const DOT = 9;
+/** The most height a drawing takes up, against the width of the page. */
+const TALLEST = 0.8;
 const GAP = 3;
 
 /** About how wide a label is. A little generous, so labels never touch. */
@@ -315,10 +319,12 @@ export function sheet(g: Drawing, width: number): Sheet {
   rows.right.push({ id: null, n: "", stops: [0, D] });
 
   const room = (e: Edge) => NEAR + rows[e].length * ROW + 12;
-  const x = Math.max(room("left"), 34);
+  const least = Math.max(room("left"), 34);
   const y = room("top");
-  const k = Math.max(0.02, (width - x - room("right")) / L);
+  // A tall, narrow offcut would run on for pages at full width, so it is drawn smaller, in the middle.
+  const k = Math.max(0.02, Math.min((width - least - room("right")) / L, (width * TALLEST) / D));
   const W = L * k;
+  const x = Math.max(least, (width - W) / 2 + (least - room("right")) / 2);
   const H = D * k;
   const out: Sheet = { w: width, h: 0, k, x, y, rules: [], labels: [], dots: [], leads: [], missed: [] };
   let low = y + H + room("bottom");

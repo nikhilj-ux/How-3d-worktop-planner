@@ -194,7 +194,7 @@ export function Note({ icon = "info", children }: { icon?: "info" | "check"; chi
 }
 
 export function Problem({ issue }: { issue: Issue }) {
-  const set = useStore((s) => s.set);
+  const set = useStore((s) => s.edit);
   const ref = useRef<HTMLDivElement>(null);
   // A drag can cause this while the message is out of sight.
   useEffect(() => {

@@ -2,12 +2,13 @@
 // The cutting drawing on the Review step: one flat, to-scale drawing for each worktop, with every size on it.
 // What to measure and where labels go is worked out in lib/drawing.ts. This only draws it.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { mm, productOf, worktopName } from "@/lib/catalogue";
-import { stuffOf, topName, type Design } from "@/lib/design";
+import { mm, productOf, sizeName, worktopName } from "@/lib/catalogue";
+import { offcutDesign, offcutsOf, pieceKey, plain, stuffOf, topName, type Design } from "@/lib/design";
 import { drawing, FONT, sheet, type Drawing, type P, type Rect } from "@/lib/drawing";
-import { layout } from "@/lib/layout";
-import { allWhole, wholeBoards } from "@/lib/pricing";
+import { layout, type Top } from "@/lib/layout";
+import { allWhole, offcutName, planOf, wholeBoards } from "@/lib/pricing";
 import { pointAt, useStore } from "@/store";
+import { BoardMap } from "./steps/CutFrom";
 import { Icon } from "./ui";
 
 const INK = "#212529";
@@ -26,14 +27,14 @@ function Sheet({ g, width, label, wood }: { g: Drawing; width: number; label: st
   const ref = useRef<SVGSVGElement>(null);
   // Zoomed in, or on a phone, slide across to whatever was picked in the list.
   useEffect(() => {
-    const [top, id] = pointed?.split(":") ?? [];
-    const dot = top === g.top && s.dots.findLast((p) => p.id === id);
+    const [piece, id] = pointed?.split(":") ?? [];
+    const dot = piece === g.key && s.dots.findLast((p) => p.id === id);
     const pane = ref.current?.parentElement;
     if (dot && pane && (dot.x < pane.scrollLeft + 20 || dot.x > pane.scrollLeft + pane.clientWidth - 60)) pane.scrollTo({ left: dot.x - pane.clientWidth / 2 });
-  }, [pointed, g.top, s]);
+  }, [pointed, g.key, s]);
   const { k, x, y } = s;
   const { length: L, depth: D } = g;
-  const on = (id: string | null) => !!id && pointed === `${g.top}:${id}`;
+  const on = (id: string | null) => !!id && pointed === `${g.key}:${id}`;
   const to = (pts: P[]): P[] => pts.map(([a, b]) => [x + a * k, y + b * k]);
   const flip = (pts: P[]): P[] => pts.map(([a, b]) => [a, D - b]);
   const box = (b: Rect): P[] => [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]];
@@ -86,7 +87,7 @@ function Sheet({ g, width, label, wood }: { g: Drawing; width: number; label: st
           </text>
         ))}
         {last(s.dots).map((p, i) => (
-          <g key={i} className="cursor-pointer" onClick={() => pointAt(g.top, p.id, "list")}>
+          <g key={i} className="cursor-pointer" onClick={() => pointAt(g.key, p.id, "list")}>
             <circle cx={p.x} cy={p.y} r="9" fill={p.later ? RED : on(p.id) ? LEAF : "#093b32"} stroke="#fff" strokeWidth="1.5" />
             <text x={p.x} y={p.y} dy="0.36em" textAnchor="middle" fontSize={p.n.length > 1 ? 10 : 11} fontWeight="600" fill="#fff">
               {p.n}
@@ -105,7 +106,8 @@ function Key({ d }: { d: Design }) {
       <line x1="0" y1="4" x2="26" y2="4" stroke={color} strokeWidth={width} strokeDasharray={dash} />
     </svg>
   );
-  const f = Object.values(d.features);
+  // Offcuts have features of their own.
+  const f = (Object.keys(plain()) as (keyof Design["features"])[]).flatMap((id) => [d.features[id], ...offcutsOf(d, id).flatMap((o) => o.features ?? [])]);
   const show = [
     [true, line("", INK), "Cut"],
     [f.some((x) => x.bar || x.joints), line("4 2.5", SOFT), "On the underside. Places are a guide"],
@@ -145,7 +147,15 @@ export function CuttingDrawing() {
   }, [pointed]);
   const all = useMemo(() => {
     const { tops } = layout(d);
-    return tops.map((t) => drawing(d, tops, t));
+    return tops.flatMap((t) => [
+      { own: d, name: topName(d, t.id), t: t as Top | null, g: drawing(d, tops, t) },
+      // Each offcut gets a drawing of its own, straight after the worktop it comes from.
+      ...offcutsOf(d, t.id).map((o) => {
+        const own = offcutDesign(d, t.id, o.id)!;
+        const { tops: mine } = layout(own);
+        return { own, name: offcutName(d, t.id, own), t: null, g: drawing(own, mine, mine[0], pieceKey(t.id, o.id)) };
+      }),
+    ]);
   }, [d]);
   const guide = allWhole(d);
   const small = width < 700;
@@ -159,15 +169,17 @@ export function CuttingDrawing() {
           <Key d={d} />
         </div>
         {width > 0 &&
-          all.map((g) => {
+          all.map(({ own, name: title, t, g }) => {
             const waiting = g.marks.filter((m) => m.later).length;
-            const stuff = stuffOf(d, g.top);
+            const stuff = stuffOf(own, g.top);
             const product = productOf(stuff.product);
-            const name = `${topName(d, g.top)}, ${mm(g.length)} × ${mm(g.depth)} × ${stuff.thickness}mm`;
+            const plan = t && planOf(d, t);
+            const cut = plan?.ok && !wholeBoards(stuff) && plan.pieces.some((p) => p.cuts);
+            const name = `${title}, ${mm(g.length)} × ${mm(g.depth)} × ${stuff.thickness}mm`;
             return (
-              <section key={g.top} id={`drawing-${g.top}`} aria-label={name} className="scroll-m-3 overflow-hidden rounded-lg border border-line bg-white">
+              <section key={g.key} id={`drawing-${g.key}`} aria-label={name} className="scroll-m-3 overflow-hidden rounded-lg border border-line bg-white">
                 <header className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-line px-4 py-2.5">
-                  <h2 className="text-base font-semibold">{topName(d, g.top)}</h2>
+                  <h2 className="text-base font-semibold">{title}</h2>
                   <p className="text-ink-2">
                     {worktopName(product.name)}, {mm(g.length)} × {mm(g.depth)} × {stuff.thickness}mm
                   </p>
@@ -177,6 +189,15 @@ export function CuttingDrawing() {
                   <p className="flex items-center gap-2 bg-bad-soft px-4 py-2 font-semibold text-bad">
                     <Icon name="warn" /> {waiting === 1 ? "One size is" : `${waiting} sizes are`} still to confirm. We cannot cut until you do.
                   </p>
+                )}
+                {t && plan?.ok && cut && (
+                  <figure className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line px-4 py-3">
+                    <BoardMap d={d} t={t} className="max-w-56" />
+                    <figcaption className="min-w-40 flex-1 text-[13px] text-ink-2">
+                      Cut from {plan.pieces.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ")}
+                      {offcutsOf(d, t.id).length > 0 && ". The workshop may lay the offcuts out another way."}
+                    </figcaption>
+                  </figure>
                 )}
                 {/* Reachable by keyboard, so the arrow keys can scroll it. */}
                 <div className="overflow-x-auto outline-offset-[-2px] outline-leaf" tabIndex={inner > width ? 0 : undefined}>

@@ -1,0 +1,105 @@
+"use client";
+// Which board a worktop is cut from, and how the main cut and the kept offcuts come out of it.
+import { useId } from "react";
+import { mm, pounds, sizeName, type Board } from "@/lib/catalogue";
+import { offcutsOf, pickedBoard, stuffOf, topName, withBoard, type Design } from "@/lib/design";
+import type { Top } from "@/lib/layout";
+import { fit } from "@/lib/offcuts";
+import { cutsOf, planOf, stock } from "@/lib/pricing";
+import { useStore } from "@/store";
+
+const nameOf = (b: Board) => `${sizeName(b.length, b.width, b.thickness)}, ${pounds(b.price)}`;
+
+/** Shows the board we chose, or the one they picked, and lets them change it. */
+export function CutFrom({ d, t }: { d: Design; t: Top }) {
+  const set = useStore((s) => s.set);
+  const id = useId();
+  const picked = pickedBoard(d, t.id);
+  const ours = planOf(withBoard(d, t.id, null), t);
+  if (!ours.ok) return null;
+  const all = stock(stuffOf(d, t.id))
+    .filter((b) => b.length >= t.length && b.width >= t.depth)
+    .sort((a, b) => a.price - b.price);
+  const key = (b: { length: number; width: number }) => `${b.length}x${b.width}`;
+  const fits = picked && all.some((b) => key(b) === key(picked));
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-sm">
+        Cut from
+      </label>
+      <select
+        id={id}
+        value={fits ? key(picked) : ""}
+        onChange={(e) => {
+          const b = all.find((x) => key(x) === e.target.value) ?? null;
+          set((x) => withBoard(x, t.id, b));
+        }}
+        className="h-12 w-full rounded-lg border border-line-2 bg-white px-3 text-base outline-leaf"
+      >
+        <option value="">Our choice: {ours.pieces.map((p) => nameOf(p.board)).join(" + ")}</option>
+        {all.map((b) => (
+          <option key={key(b)} value={key(b)}>
+            {nameOf(b)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** The board from above: the main cut, each kept offcut, and what is left over. */
+export function BoardMap({ d, t, className = "" }: { d: Design; t: Top; className?: string }) {
+  const id = useId();
+  const plan = planOf(d, t);
+  const cuts = cutsOf(plan, t);
+  if (!cuts.length || (plan.ok && plan.pieces.every((p) => !p.cuts))) return null;
+  const kept = offcutsOf(d, t.id);
+  const asIs = !!d.features[t.id].cut?.keep && !kept.length;
+  const { spots } = fit(cuts, kept);
+  const GAP = 160;
+  const wide = Math.max(...cuts.map((c) => c.board.length));
+  const tops = cuts.map((_, i) => cuts.slice(0, i).reduce((a, c) => a + c.board.width + GAP, 0));
+  const high = tops[tops.length - 1] + cuts[cuts.length - 1].board.width;
+  // Letters the same size on screen whatever the board.
+  const u = Math.max(wide, high * 1.6) / 340;
+  const main = topName(d, t.id);
+  const label = `${cuts.map((c) => `${main} is ${mm(c.main.length)} × ${mm(c.main.width)}mm, cut from a ${mm(c.board.length)} × ${mm(c.board.width)}mm board`).join(". ")}.${spots?.length ? ` ${spots.length} ${spots.length === 1 ? "offcut comes" : "offcuts come"} from what is left.` : ""}`;
+  const text = (x: number, y: number, w: number, h: number, s: string, color: string, weight = 600) =>
+    s.length * 6.4 * u < w && 13 * u < h ? (
+      <text x={x + w / 2} y={y + h / 2} dy="0.36em" fontSize={11 * u} fontWeight={weight} textAnchor="middle" fill={color}>
+        {s}
+      </text>
+    ) : null;
+  const line = { stroke: "#212529", strokeWidth: 1.2 * u };
+  return (
+    <svg viewBox={`${-2 * u} ${-2 * u} ${wide + 4 * u} ${high + 4 * u}`} role="img" aria-label={label} className={`block max-h-56 w-full ${className}`}>
+      <defs>
+        <pattern id={id} width={8 * u} height={8 * u} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2={8 * u} stroke="#ced4da" strokeWidth={u} />
+        </pattern>
+      </defs>
+      {cuts.map((c, i) => (
+        <g key={i} transform={`translate(0 ${tops[i]})`}>
+          <rect width={c.board.length} height={c.board.width} fill={asIs ? "#f7ecdd" : `url(#${id})`} stroke="#6c757d" strokeWidth={u} strokeDasharray={`${4 * u} ${3 * u}`} />
+          <rect width={c.main.length} height={c.main.width} fill="#d9b98c" {...line} />
+          {text(0, 0, c.main.length, c.main.width, `${mm(c.main.length)} × ${mm(c.main.width)}`, "#212529")}
+          {asIs && text(c.main.length, 0, c.board.length - c.main.length, c.board.width, "Offcut", "#495057", 500)}
+          {asIs && text(0, c.main.width, c.main.length, c.board.width - c.main.width, "Offcut", "#495057", 500)}
+          {spots
+            ?.filter((s) => s.board === i)
+            .map((s) => {
+              const at = kept.findIndex((o) => o.id === s.id);
+              const o = kept[at];
+              const long = `Offcut ${at + 1}`;
+              return (
+                <g key={s.id}>
+                  <rect x={s.x} y={s.y} width={o.length} height={o.width} fill="#e6f1ec" {...line} />
+                  {text(s.x, s.y, o.length, o.width, long, "#093b32") ?? text(s.x, s.y, o.length, o.width, String(at + 1), "#093b32")}
+                </g>
+              );
+            })}
+        </g>
+      ))}
+    </svg>
+  );
+}

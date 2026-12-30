@@ -4,7 +4,7 @@ import { newDesign, defaultSizes, readDesign, slim, withFeature, HOB_SIZE, type 
 import { EDGES, SERIES } from "./features";
 import { at, finishedLength, islandClearance, layout, toLocal } from "./layout";
 import { outline } from "./outline";
-import { bestSaving, featureLine, planTop, quote, upstandsFor } from "./pricing";
+import { bestSaving, cutTotal, featureLine, planTop, quote, upstandsFor } from "./pricing";
 import { issues, nearestLeft, needsJoin, place, ready, roomFor, topOf } from "./rules";
 
 const note = "";
@@ -39,7 +39,9 @@ describe("the same prices and wording as the live builder, on 2M x 1240 x 40mm",
   });
   it("custom offcuts cost one more cut each", () => {
     const d = withFeature(size(live(), "I", 1900, 1100), "I", "cut", { keep: true, custom: [{ id: 1, length: 96, width: 1240 }], note });
-    expect(featureLine(d, topOf(d, "I")!, "cut")!.price).toBe(4295);
+    // Listed as a piece of its own, as on live. The panel shows both together.
+    expect(featureLine(d, topOf(d, "I")!, "cut")!.price).toBe(3045);
+    expect(cutTotal(d, topOf(d, "I")!)).toBe(4295);
   });
   it("edge profile", () => {
     expect(on("edge", { profile: "pencil-top", sides: ["face"], note }).line.price).toBe(1900);

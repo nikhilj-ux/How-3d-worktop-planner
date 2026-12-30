@@ -5,7 +5,7 @@ import { Plane, Raycaster, Vector2, Vector3 } from "three";
 import { stuffOf, withFeature, type Design } from "@/lib/design";
 import { islandClearance, islandHome, layout as makeLayout, toLocal, type Layout, type Top } from "@/lib/layout";
 import { boxOf, WALKWAY, type Issue } from "@/lib/rules";
-import { useStore } from "@/store";
+import { useStore, workTop } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
 import { Label } from "./Labels";
 import { point } from "./Marks";
@@ -77,7 +77,7 @@ interface Thing {
 }
 
 function Handle({ top, y, thing }: { top: Top; y: number; thing: Thing }) {
-  const set = useStore((s) => s.set);
+  const set = useStore((s) => s.edit);
   const was = useRef({ left: 0, back: 0 });
   const down = useSurfaceDrag(
     y,
@@ -113,7 +113,7 @@ function Handle({ top, y, thing }: { top: Top; y: number; thing: Thing }) {
 /** Whatever the open panel lets you place: a sink, a hob, holes or cut-outs. */
 export function PlacingHandles({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
   const panel = useStore((s) => s.panel);
-  const active = useStore((s) => s.top);
+  const active = useStore(workTop);
   const top = layout.tops.find((t) => t.id === active);
   if (!top || !panel) return null;
   const f = design.features[top.id];

@@ -1,12 +1,13 @@
 "use client";
 import { useId, useState } from "react";
 import { Choice, Field, Fields, Heading, LinkButton, Note, Problem, RadioCard } from "@/components/ui";
-import { mm, pounds, productOf, sizeName, thicknesses, worktopName, type Product, type Thickness } from "@/lib/catalogue";
-import { apart, isMixed, stuffOf, topName, withThickness, type Design, type TopId } from "@/lib/design";
+import { mm, pounds, productOf, sizeName, thicknesses, worktopName, type Board, type Product, type Thickness } from "@/lib/catalogue";
+import { apart, isMixed, offcutsOf, pickedBoard, stuffOf, topName, withBoard, withFeature, withThickness, type Design, type TopId } from "@/lib/design";
 import { allowance, layout, nameTogether, type Top } from "@/lib/layout";
 import { allWhole, bestSaving, planOf, quote, wholeBoards } from "@/lib/pricing";
-import { issues, needsJoin } from "@/lib/rules";
+import { issues, least, needsJoin } from "@/lib/rules";
 import { useStore } from "@/store";
+import { CutFrom } from "./CutFrom";
 
 function hint(t: Top, matches: boolean, shape: string, whole: boolean, kind: Product["kind"]) {
   if (whole) return `Fitted size ${mm(t.length)} × ${mm(t.depth)}mm.${matches ? "" : " Your fitter cuts it from a whole board."}`;
@@ -37,7 +38,7 @@ function ThicknessChips({ id }: { id: TopId }) {
 }
 
 /** Every board, listed and named as on the live builder. */
-function StockPicker({ t, product, thickness, onPick }: { t: Top; product: Product; thickness: Thickness; onPick: (l: number, w: number) => void }) {
+function StockPicker({ t, picked, product, thickness, onPick }: { t: Top; picked: Board | null; product: Product; thickness: Thickness; onPick: (l: number, w: number) => void }) {
   const [only, setOnly] = useState<number | null>(null);
   const name = useId();
   const boards = product.boards.filter((b) => b.thickness === thickness && (!only || b.length === only)).sort((a, b) => Number(b.inStock) - Number(a.inStock) || a.length - b.length || a.width - b.width);
@@ -54,7 +55,7 @@ function StockPicker({ t, product, thickness, onPick }: { t: Top; product: Produ
       <ThicknessChips id={t.id} />
       <ul className="space-y-2">
         {boards.map((b) => {
-          const on = b.inStock && b.length === t.length && b.width === t.depth;
+          const on = b.inStock && (picked ? b.length === picked.length && b.width === picked.width : b.length === t.length && b.width === t.depth);
           return (
             <li key={`${b.length}x${b.width}`}>
               <label className={`flex min-h-12 items-center gap-2.5 rounded-lg px-3 py-2 has-focus-visible:outline-2 has-focus-visible:outline-leaf ${on ? "border-2 border-leaf bg-leaf-soft" : "border border-line"} ${b.inStock ? "cursor-pointer hover:border-ink-3" : "text-ink-3"}`}>
@@ -90,13 +91,19 @@ export function MeasureStep({ small }: { small: boolean }) {
   const joins = needsJoin(d);
   const saving = bestSaving(d);
   const q = quote(d);
+  // Typing a size asks us to choose the board again, unless offcuts are being kept from the one they have.
   const size = (id: TopId, p: { length?: number; depth?: number }) =>
-    set((x) => ({
-      ...x,
-      sized: true,
-      sizes: { ...x.sizes, [id]: { ...x.sizes[id], ...p } },
-      joinOk: x.joinOk.filter((j) => j !== id),
-    }));
+    set((x) => {
+      const next = { ...x, sized: true, sizes: { ...x.sizes, [id]: { ...x.sizes[id], ...p } }, joinOk: x.joinOk.filter((j) => j !== id) };
+      return offcutsOf(x, id).length ? next : withBoard(next, id, null);
+    });
+  // Picking a board starts again from the whole of it.
+  const pickBoard = (id: TopId, length: number, width: number) =>
+    set((x) => {
+      const depth = { ...x, sizes: { ...x.sizes, [id]: { ...x.sizes[id], depth: width } } };
+      const next = { ...depth, sized: true, sizes: { ...depth.sizes, [id]: { length: length + allowance(depth, id), depth: width } }, joinOk: x.joinOk.filter((j) => j !== id) };
+      return withFeature(withBoard(next, id, { length, width }), id, "cut", null);
+    });
   const isStock = (id: TopId) => {
     const p = q.plans[id];
     return !!p?.ok && p.pieces.every((x) => !x.cuts);
@@ -108,6 +115,8 @@ export function MeasureStep({ small }: { small: boolean }) {
     const join = joins.find((j) => j.top === t.id);
     const s = d.sizes[t.id];
     const isle = t.free;
+    const min = least(d);
+    const picked = pickedBoard(d, t.id);
     const product = productFor(t.id);
     const { thickness } = stuffOf(d, t.id);
     const guide = wholeBoards(stuffOf(d, t.id));
@@ -120,14 +129,15 @@ export function MeasureStep({ small }: { small: boolean }) {
           </div>
         )}
         {stockSize ? (
-          <StockPicker t={t} product={product} thickness={thickness} onPick={(l, w) => size(t.id, { length: l + allowance({ ...d, sizes: { ...d.sizes, [t.id]: { ...s, depth: w } } }, t.id), depth: w })} />
+          <StockPicker t={t} picked={picked} product={product} thickness={thickness} onPick={(l, w) => pickBoard(t.id, l, w)} />
         ) : (
           <Fields>
-            <Field label="Length" value={s.length} min={300 + allowance(d, t.id)} hint={isle ? `Min. 300mm` : "The whole wall"} bad={!!join || wrong.some((i) => i.field === "length")} onChange={(length) => size(t.id, { length })} />
-            <Field label="Width" value={s.depth} min={200} hint={isle ? "Min. 200mm" : "Front to back"} bad={wrong.some((i) => i.field === "depth")} onChange={(depth) => size(t.id, { depth })} />
+            <Field label="Length" value={s.length} min={min.length + allowance(d, t.id)} hint={isle ? `Min. ${min.length}mm` : "The whole wall"} bad={!!join || wrong.some((i) => i.field === "length")} onChange={(length) => size(t.id, { length })} />
+            <Field label="Width" value={s.depth} min={min.depth} hint={isle ? `Min. ${min.depth}mm` : "Front to back"} bad={wrong.some((i) => i.field === "depth")} onChange={(depth) => size(t.id, { depth })} />
           </Fields>
         )}
-        {wrong.length === 0 && !join && <p className="text-ink-2">{hint(t, isStock(t.id), d.shape, guide, product.kind)}</p>}
+        {!stockSize && !guide && !join && wrong.every((i) => i.title.startsWith("Cut to size")) && <CutFrom d={d} t={t} />}
+        {wrong.length === 0 && !join && <p className="text-ink-2">{stockSize && picked && (picked.length !== t.length || picked.width !== t.depth) ? `Cut to ${mm(t.length)} × ${mm(t.depth)}mm from this board.` : hint(t, isStock(t.id), d.shape, guide, product.kind)}</p>}
         {wrong.map((i) => (
           <Problem key={i.title} issue={i} />
         ))}
@@ -181,10 +191,12 @@ export function MeasureStep({ small }: { small: boolean }) {
         <div className="rounded-lg bg-leaf-soft p-3.5">
           <div className="flex items-center justify-between gap-3">
             <p className="text-base font-semibold">Save {pounds(saving.saves)}</p>
-            <LinkButton onClick={() => set({ ...saving.design, sized: true })}>Use this size</LinkButton>
+            <LinkButton onClick={() => set({ ...saving.design, sized: true })}>{saving.from ? "Use that board" : "Use this size"}</LinkButton>
           </div>
           <p>
-            Make {saving.top === "I" ? "the island" : single ? "it" : topName(d, saving.top)} {mm(saving.length)} × {mm(saving.depth)}mm to match a cheaper board.
+            {saving.from
+              ? `Cut ${saving.top === "I" ? "the island" : single ? "it" : topName(d, saving.top)} from a ${sizeName(saving.from.length, saving.from.width, saving.from.thickness)} board instead. It stays the same size.`
+              : `Make ${saving.top === "I" ? "the island" : single ? "it" : topName(d, saving.top)} ${mm(saving.length)} × ${mm(saving.depth)}mm to match a cheaper board.`}
           </p>
         </div>
       )}

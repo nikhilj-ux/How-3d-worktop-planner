@@ -4,11 +4,11 @@ import { topName } from "@/lib/design";
 import { at, cornersOf, layout } from "@/lib/layout";
 import { outline } from "@/lib/outline";
 import { boxOf } from "@/lib/rules";
-import { useStore } from "@/store";
+import { useStore, workOn } from "@/store";
 
 /** A flat plan, for browsers that cannot show 3D. */
 export function FallbackPlan() {
-  const d = useStore((s) => s.design);
+  const d = useStore(workOn);
   const { tops } = layout(d);
   const all = tops.flatMap(cornersOf);
   const x0 = Math.min(...all.map((p) => p.x)) - 150;

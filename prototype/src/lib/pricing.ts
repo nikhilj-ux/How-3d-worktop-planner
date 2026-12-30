@@ -1,9 +1,9 @@
 import { FEES, productOf, sizeName, worktopName, type Board, type Upstand } from "./catalogue";
-import { stuffOf, topName, type Design, type FeatureId, type Stuff, type TopId } from "./design";
+import { offcutDesign, offcutsOf, pickedBoard, stuffOf, topName, withBoard, type Design, type FeatureId, type Stuff, type TopId } from "./design";
 import { CORNER_NAME, CORNERS, EDGE, FIT_NAME, JOINT_NAME, modelOf, OIL_NAME, SIDE_NAME, SIDES, SPOT_NAME, SPOTS, TOOL } from "./features";
 import { allowance, layout, type Top } from "./layout";
+import { asTheyAre, type Cut } from "./offcuts";
 
-const BLADE = 4;
 const MIN_PIECE = 300;
 
 export interface Piece {
@@ -36,7 +36,8 @@ export function longestBoard(depth: number, m: Stuff): number {
   return Math.max(0, ...stock(m).filter((b) => b.width >= depth).map((b) => b.length));
 }
 
-export function planTop(length: number, depth: number, m: Stuff): TopPlan {
+/** The boards for one size. With a board the customer picked, it is cut from that one, whether or not another is cheaper. */
+export function planTop(length: number, depth: number, m: Stuff, picked: Board | null = null): TopPlan {
   const longest = longestBoard(depth, m);
   const deepest = Math.max(0, ...stock(m).map((b) => b.width));
   if (!longest) return { ok: false, why: "too-deep", longest, deepest };
@@ -48,15 +49,9 @@ export function planTop(length: number, depth: number, m: Stuff): TopPlan {
     ok: true,
     pieces,
     boards: pieces.reduce((a, p) => a + p.board.price, 0),
-    offcuts: pieces.flatMap((p) => {
-      const end = p.board.length - p.length - BLADE;
-      const side = p.board.width - depth - BLADE;
-      const all: Offcut[] = [];
-      if (end >= 100) all.push({ length: end, width: p.board.width });
-      if (side >= 100) all.push({ length: p.length, width: side });
-      return all;
-    }),
+    offcuts: asTheyAre(pieces.map((p) => ({ board: p.board, main: { length: p.length, width: depth } }))),
   });
+  if (picked && picked.length >= length && picked.width >= depth) return done([{ length, board: picked, cuts: cutsFor(picked, length, depth) }]);
   if (length <= longest) return done([piece(length)!]);
 
   // Two pieces: the first is a whole board, the second is what is left. Cheapest pair wins.
@@ -73,7 +68,14 @@ export function planTop(length: number, depth: number, m: Stuff): TopPlan {
 }
 
 /** The boards for one worktop of a design. */
-export const planOf = (d: Design, t: Top) => planTop(t.length, t.depth, stuffOf(d, t.id));
+export const planOf = (d: Design, t: Top): TopPlan => {
+  const m = stuffOf(d, t.id);
+  // An offcut is cut already.
+  if (d.offcut) return { ok: true, pieces: [{ length: t.length, board: { length: t.length, width: t.depth, thickness: m.thickness, price: 0, inStock: true }, cuts: 0 }], boards: 0, offcuts: [] };
+  return planTop(t.length, t.depth, m, pickedBoard(d, t.id));
+};
+/** The boards of a plan, and what is cut from each first. */
+export const cutsOf = (plan: TopPlan, t: Top): Cut[] => (plan.ok ? plan.pieces.map((p) => ({ board: p.board, main: { length: p.length, width: t.depth } })) : []);
 /** True when every worktop is laminate, so we cut nothing. */
 export const allWhole = (d: Design) => layout(d).tops.every((t) => wholeBoards(stuffOf(d, t.id)));
 
@@ -86,8 +88,10 @@ export interface Line {
 }
 export interface Group {
   id: TopId | "finish";
+  /** An offcut kept from this worktop, as a piece of its own. */
+  offcut?: number;
   title: string;
-  /** The boards, shown beside the title. */
+  /** The boards, or cutting an offcut to size. Shown beside the title. */
   price: number | null;
   size?: string;
   /** What it is made of. */
@@ -117,10 +121,13 @@ export function upstandsFor(d: Design): { up: Upstand; count: number; worktop: s
   return [...out.values()];
 }
 
-/** T-bars cost more on a wider board. */
-export function barPrice(brackets: 1 | 2 | 3, t: Top, plan: TopPlan): number {
-  const width = plan.ok ? Math.max(...plan.pieces.map((p) => p.board.width)) : t.depth;
-  return FEES.bars.find((b) => width <= b.upTo)![brackets];
+/** T-bars cost more on a wider worktop. Live goes by the width after it is cut, not the board's. */
+export const barPrice = (brackets: 1 | 2 | 3, t: Top): number => FEES.bars.find((b) => t.depth <= b.upTo)![brackets];
+
+/** What Cut to size adds in all, as its panel says on live: the cuts, the offcuts, and everything added to those. */
+export function cutTotal(d: Design, t: Top): number {
+  const all = quote(d).groups.filter((g) => g.id === t.id);
+  return all.reduce((a, g) => a + (g.offcut === undefined ? g.lines.filter((l) => l.id === "cut") : g.lines).reduce((b, l) => b + l.price, 0) + (g.offcut === undefined ? 0 : (g.price ?? 0)), 0);
 }
 
 /** What the customer sees for one feature, worded as on the live builder. Null when it is not chosen. */
@@ -134,10 +141,10 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planOf(d, t
       if (guide) return null;
       const cuts = plan.ok ? plan.pieces.reduce((a, p) => a + p.cuts, 0) : 0;
       if (!plan.ok || !cuts) return null;
-      const keep = f.cut?.keep ? f.cut : null;
-      const custom = keep?.custom ?? [];
-      const offcut = !keep ? "" : custom.length ? ` | Offcut: ${custom.map((o) => `${o.length} × ${o.width}mm`).join(", ")}` : " | Offcut: Receive as it is";
-      return line(FEES.firstCut + (cuts - 1 + custom.length) * FEES.nextCut, plan.pieces.filter((p) => p.cuts).map((p) => `${p.length} × ${t.depth}mm`).join(", ") + offcut, f.cut?.note);
+      const kept = offcutsOf(d, t.id).length;
+      // Offcuts in a custom size are priced as pieces of their own.
+      const offcut = !f.cut?.keep ? "" : kept ? ` · Offcuts kept: ${kept}` : plan.offcuts.length ? " | Offcut: Receive as it is" : "";
+      return line(FEES.firstCut + (cuts - 1) * FEES.nextCut, plan.pieces.filter((p) => p.cuts).map((p) => `${p.length} × ${t.depth}mm`).join(", ") + offcut, f.cut?.note);
     }
     case "edge": {
       if (!f.edge?.profile || !f.edge.sides.length) return null;
@@ -153,7 +160,7 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planOf(d, t
     case "oil":
       return f.oil?.coats ? line(Math.round((t.length / 1000) * FEES.oil[f.oil.coats]), OIL_NAME[f.oil.coats], f.oil.note) : null;
     case "bar":
-      return f.bar?.brackets ? line(barPrice(f.bar.brackets, t, plan), `No. of brackets: ${f.bar.brackets}`, f.bar.note) : null;
+      return f.bar?.brackets ? line(barPrice(f.bar.brackets, t), `No. of brackets: ${f.bar.brackets}`, f.bar.note) : null;
     case "ellipse": {
       const e = f.ellipse;
       if (!e?.ends.length) return null;
@@ -236,6 +243,9 @@ export function featureLine(d: Design, t: Top, id: FeatureId, plan = planOf(d, t
 /** The order features are listed in, and numbered in on the cutting drawing. */
 export const ORDER: FeatureId[] = ["cut", "edge", "bevel", "oil", "bar", "ellipse", "radius", "hob", "sink", "holes", "joints", "irregular", "angled"];
 
+/** An offcut's name in a list of everything: with its worktop, when there are several. */
+export const offcutName = (d: Design, id: TopId, own: Design) => (d.shape === "single" ? own.offcut! : `${topName(d, id)}, ${own.offcut}`);
+
 export function quote(d: Design): Quote {
   const groups: Group[] = [];
   const plans: Quote["plans"] = {};
@@ -267,6 +277,19 @@ export function quote(d: Design): Quote {
       size: plan.ok ? plan.pieces.map((p) => sizeName(p.board.length, p.board.width, p.board.thickness)).join(" + ") : undefined,
       lines,
     });
+    for (const o of offcutsOf(d, t.id)) {
+      const own = offcutDesign(d, t.id, o.id)!;
+      const [piece] = layout(own).tops;
+      groups.push({
+        id: t.id,
+        offcut: o.id,
+        title: offcutName(d, t.id, own),
+        worktop: worktopName(productOf(stuff.product).name),
+        price: FEES.nextCut,
+        size: sizeName(o.length, o.width, stuff.thickness),
+        lines: ORDER.filter((id) => id !== "cut").flatMap((id) => featureLine(own, piece, id) ?? []),
+      });
+    }
   }
   const ups = d.upstands ? upstandsFor(d) : [];
   if (ups.length)
@@ -288,6 +311,8 @@ export interface Saving {
   length: number;
   depth: number;
   design: Design;
+  /** The same size, from this cheaper board. */
+  from?: Board;
 }
 
 /** A slightly smaller worktop that matches a cheaper stock board. */
@@ -295,6 +320,17 @@ export function bestSaving(d: Design): Saving | null {
   const now = quote(d);
   let best: Saving | null = null;
   for (const t of layout(d).tops) {
+    // The offcuts they kept come from this board, so it stays.
+    if (offcutsOf(d, t.id).length) continue;
+    const picked = pickedBoard(d, t.id);
+    if (picked) {
+      // The same size, without holding on to the board they picked.
+      const design = withBoard(d, t.id, null);
+      const plan = planOf(design, t);
+      const saves = now.total - quote(design).total;
+      if (plan.ok && plan.pieces.length === 1 && saves >= 1000 && (!best || saves > best.saves)) best = { top: t.id, saves, length: t.length, depth: t.depth, design, from: plan.pieces[0].board };
+      continue;
+    }
     for (const b of stock(stuffOf(d, t.id))) {
       const length = b.length <= t.length && t.length - b.length <= 100 ? b.length : t.length;
       const depth = b.width <= t.depth && t.depth - b.width <= 30 ? b.width : t.depth;

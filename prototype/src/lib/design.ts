@@ -1,4 +1,4 @@
-import { FIRST_PRODUCT, isProduct, productOf, thicknesses, USUAL_DEPTH, usualThickness, type Thickness } from "./catalogue";
+import { FIRST_PRODUCT, isProduct, productOf, thicknesses, USUAL_DEPTH, usualThickness, type Board, type Thickness } from "./catalogue";
 import { CORNERS, EDGE, FIT_SERIES, modelOf, SERIES, SIDES, SPOTS } from "./features";
 
 /** "single" is one worktop on its own, with no kitchen round it. */
@@ -75,11 +75,16 @@ export interface Angle {
   depth: number;
   later: boolean;
 }
+/** An offcut kept in a custom size. It is a piece of its own, and can have any feature except Cut to size. */
 export interface OffcutPiece {
   id: number;
   length: number;
   width: number;
+  /** None yet, when missing. */
+  features?: Features;
 }
+/** The most offcuts live lets a customer keep from one board. */
+export const MOST_OFFCUTS = 10;
 export interface Features {
   cut: ({ keep: boolean; custom: OffcutPiece[] | null } & Noted) | null;
   edge: ({ profile: EdgeId | null; sides: Side[] } & Noted) | null;
@@ -115,6 +120,10 @@ export interface Design {
    */
   other: Stuff | null;
   sizes: Record<TopId, Size>;
+  /** The stock board each worktop is cut from, when the customer picked it. Without one, we choose the cheapest that fits. */
+  boards: Partial<Record<TopId, { length: number; width: number }>>;
+  /** Only when this is one offcut, seen as a worktop of its own: its name. It is already cut, so it needs no board. */
+  offcut?: string;
   /** True once a size has been typed, so changing shape keeps it. */
   sized: boolean;
   /** Back left corner of the island in the room, or null for our usual place. */
@@ -129,7 +138,7 @@ export interface Design {
 export const TOP_NAME: Record<TopId, string> = { A: "Worktop A", B: "Worktop B", C: "Worktop C", I: "Island" };
 
 /** What to call a worktop. One on its own needs no letter. */
-export const topName = (d: Pick<Design, "shape">, id: TopId) => (d.shape === "single" ? "Your worktop" : TOP_NAME[id]);
+export const topName = (d: Pick<Design, "shape" | "offcut">, id: TopId) => d.offcut ?? (d.shape === "single" ? "Your worktop" : TOP_NAME[id]);
 
 /** The worktop that joins no other, so it can be made of something else. */
 export const apart = (d: Pick<Design, "shape" | "island">): TopId | null => (d.shape === "single" ? null : d.shape === "galley" ? "B" : d.island ? "I" : null);
@@ -179,6 +188,7 @@ export const newDesign = (): Design => ({
   thickness: 40,
   other: null,
   sizes: defaultSizes("l-left"),
+  boards: {},
   sized: false,
   islandAt: null,
   joinOk: [],
@@ -205,8 +215,72 @@ export const allows = (product: string, id: FeatureId) => !NOT_FOR[productOf(pro
 const suited = (product: string, f: Features): Features => {
   const next = { ...f };
   for (const id of Object.keys(f) as FeatureId[]) if (!allows(product, id)) next[id] = null as never;
+  if (next.cut?.custom) next.cut = { ...next.cut, custom: next.cut.custom.map((o) => (o.features ? { ...o, features: suited(product, o.features) } : o)) };
   return next;
 };
+
+// ---------- the board a worktop is cut from ----------
+
+/** The board the customer picked, while the shop still has it. */
+export function pickedBoard(d: Design, id: TopId): Board | null {
+  const b = d.boards[id];
+  if (!b) return null;
+  const { product, thickness } = stuffOf(d, id);
+  return productOf(product).boards.find((x) => x.inStock && x.thickness === thickness && x.length === b.length && x.width === b.width) ?? null;
+}
+export const withBoard = (d: Design, id: TopId, b: { length: number; width: number } | null): Design => {
+  const boards = { ...d.boards };
+  if (b) boards[id] = { length: b.length, width: b.width };
+  else delete boards[id];
+  return { ...d, boards };
+};
+/** Drops any picked board that does not come in the new material or thickness. */
+function keepBoards(d: Design): Design {
+  // One worktop starts as a whole board, and stays that board when it is cut.
+  if (d.shape === "single" && !d.sized) return { ...d, boards: { A: { length: d.sizes.A.length, width: d.sizes.A.depth } } };
+  return { ...d, boards: Object.fromEntries((Object.keys(d.boards) as TopId[]).filter((id) => pickedBoard(d, id)).map((id) => [id, d.boards[id]])) };
+}
+
+// ---------- offcuts kept in a custom size ----------
+
+export const offcutsOf = (d: Design, id: TopId): OffcutPiece[] => (d.features[id].cut?.keep && d.features[id].cut?.custom) || [];
+/** Names one piece: a worktop is "A", an offcut from it "A.1". */
+export const pieceKey = (id: TopId, offcut?: number | null) => (offcut == null ? id : `${id}.${offcut}`);
+export const offcutFeatures = (o: OffcutPiece) => o.features ?? noFeatures();
+
+/** One offcut as a worktop of its own, so every rule, price and drawing for a worktop works for it too. Null once it is gone. */
+export function offcutDesign(d: Design, id: TopId, offcut: number): Design | null {
+  const all = offcutsOf(d, id);
+  const at = all.findIndex((o) => o.id === offcut);
+  if (at < 0) return null;
+  const o = all[at];
+  return {
+    ...d,
+    ...stuffOf(d, id),
+    other: null,
+    shape: "single",
+    island: false,
+    islandAt: null,
+    joinOk: [],
+    upstands: false,
+    boards: {},
+    sizes: { ...d.sizes, A: { length: Math.max(1, o.length), depth: Math.max(1, o.width) } },
+    features: { ...plain(), A: { ...offcutFeatures(o), cut: null } },
+    offcut: `Offcut ${at + 1}`,
+  };
+}
+/** Puts an offcut's features back into the design it came from. */
+export function withOffcut(d: Design, id: TopId, offcut: number, features: Features): Design {
+  const cut = d.features[id].cut;
+  if (!cut?.custom) return d;
+  return withFeature(d, id, "cut", { ...cut, custom: cut.custom.map((o) => (o.id === offcut ? { ...o, features } : o)) });
+}
+/** Back to the whole board, without the offcuts kept from it, as deleting Cut to size does on live. */
+export function withoutCut(d: Design, id: TopId): Design {
+  const b = d.boards[id];
+  const next = withFeature(d, id, "cut", null);
+  return b ? { ...next, sizes: { ...d.sizes, [id]: { length: b.length, depth: b.width } } } : next;
+}
 
 const thick = (product: string, was: Thickness): Thickness => (thicknesses(productOf(product)).includes(was) ? was : usualThickness(productOf(product)));
 
@@ -214,7 +288,7 @@ const thick = (product: string, was: Thickness): Thickness => (thicknesses(produ
 function refit(d: Design): Design {
   const f = d.features;
   const fit = (id: TopId) => suited(stuffOf(d, id).product, f[id]);
-  const next = { ...d, sizes: d.sized ? d.sizes : defaultSizes(d.shape, d.product, d.other?.product, d.thickness), joinOk: [], features: { A: fit("A"), B: fit("B"), C: fit("C"), I: fit("I") } };
+  const next = keepBoards({ ...d, sizes: d.sized ? d.sizes : defaultSizes(d.shape, d.product, d.other?.product, d.thickness), joinOk: [], features: { A: fit("A"), B: fit("B"), C: fit("C"), I: fit("I") } });
   return { ...next, upstands: next.upstands && hasUpstand(next) };
 }
 /** Whether there is a matching upstand for any worktop on a wall. */
@@ -232,17 +306,17 @@ export const withOther = (d: Design, on: boolean): Design =>
   on === !!d.other ? d : refit({ ...d, other: on ? { product: d.product, thickness: d.thickness } : null });
 /** One thickness for every worktop that shares a material with this one. */
 export const withThickness = (d: Design, thickness: Thickness, id: TopId): Design =>
-  d.other && apart(d) === id ? { ...d, other: { ...d.other, thickness }, joinOk: d.joinOk.filter((x) => x !== id) } : { ...d, thickness, joinOk: [] };
+  keepBoards(d.other && apart(d) === id ? { ...d, other: { ...d.other, thickness }, joinOk: d.joinOk.filter((x) => x !== id) } : { ...d, thickness, joinOk: [] });
 export function withShape(d: Design, shape: Shape): Design {
   if (shape === d.shape) return d;
-  const next = { ...d, shape, island: d.island && shape !== "galley" && shape !== "single", islandAt: null, joinOk: [] };
+  const next = { ...d, shape, island: d.island && shape !== "galley" && shape !== "single", islandAt: null, joinOk: [], boards: {} };
   // The island's material is not the second wall's.
   return refit(apart(next) && apart(next) !== apart(d) ? { ...next, other: null } : next);
 }
 /** One worktop on its own. */
 export const singleDesign = (product = FIRST_PRODUCT): Design => {
   const thickness = usualThickness(productOf(product));
-  return { ...newDesign(), shape: "single", island: false, product, thickness, sizes: defaultSizes("single", product, product, thickness) };
+  return keepBoards({ ...newDesign(), shape: "single", island: false, product, thickness, sizes: defaultSizes("single", product, product, thickness) });
 };
 
 /** Our usual distance from the front edge. The customer sees it as a distance from the back. */
@@ -274,7 +348,9 @@ function readFeatures(raw: unknown): Features {
     f.cut = {
       note: text(cut.note),
       keep: cut.keep === true,
-      custom: Array.isArray(cut.custom) ? list(cut.custom).map((x, i) => ({ id: i + 1, length: size(x.length), width: size(x.width) })) : null,
+      custom: Array.isArray(cut.custom)
+        ? list(cut.custom).slice(0, MOST_OFFCUTS).map((x, i) => ({ id: i + 1, length: size(x.length), width: size(x.width), ...(x.features ? { features: readFeatures({ ...obj(x.features), cut: null }) } : {}) }))
+        : null,
     };
   const edge = get("edge") as Raw | null;
   if (edge) f.edge = { note: text(edge.note), profile: one(edge.profile, Object.keys(EDGE) as EdgeId[], "pencil-top"), sides: some(edge.sides, SIDES) };
@@ -353,10 +429,16 @@ export function readDesign(raw: unknown): Design | null {
     sizes[t] = { length: num(s.length, 1, 9999, dflt[t].length), depth: num(s.depth, 1, 9999, dflt[t].depth) };
   }
   const at = o.islandAt ? obj(o.islandAt) : null;
+  const boards: Design["boards"] = {};
+  for (const t of TOPS) {
+    const b = obj(obj(o.boards)[t]);
+    if (typeof b.length === "number" && typeof b.width === "number") boards[t] = { length: b.length, width: b.width };
+  }
   const f = obj(o.features);
   const d: Design = {
     shape,
     sizes,
+    boards,
     island: o.island === true && shape !== "galley" && shape !== "single",
     product,
     thickness,
@@ -369,13 +451,16 @@ export function readDesign(raw: unknown): Design | null {
   };
   for (const id of TOPS) d.features[id] = suited(stuffOf(d, id).product, d.features[id]);
   d.upstands &&= hasUpstand(d);
+  for (const id of TOPS) if (!pickedBoard(d, id)) delete d.boards[id];
   return d;
 }
 
+const slimFeatures = (f: Features): Record<string, unknown> => ({
+  ...Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null)),
+  ...(f.cut?.custom ? { cut: { ...f.cut, custom: f.cut.custom.map((o) => ({ ...o, features: o.features && slimFeatures(o.features) })) } } : {}),
+});
 /** The same design without its empty features, so links stay short. */
 export const slim = (d: Design) => ({
   ...d,
-  features: Object.fromEntries(
-    TOPS.map((t) => [t, Object.fromEntries(Object.entries(d.features[t]).filter(([, v]) => v !== null))]).filter(([, v]) => Object.keys(v as object).length),
-  ),
+  features: Object.fromEntries(TOPS.map((t) => [t, slimFeatures(d.features[t])] as const).filter(([, v]) => Object.keys(v).length)),
 });

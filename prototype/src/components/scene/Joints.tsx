@@ -9,7 +9,7 @@ import { boardSeams, DOWEL, fixings, POCKET, seamOf, type Seam } from "@/lib/joi
 import { at, type Layout, type Top } from "@/lib/layout";
 import { planOf } from "@/lib/pricing";
 import { jointAt } from "@/lib/rules";
-import { useStore } from "@/store";
+import { useStore, workTop } from "@/store";
 import { M, topMatrix, UNIT_TOP } from "./geometry";
 import { Label } from "./Labels";
 
@@ -103,7 +103,7 @@ const point = (t: Top, [u, v]: P, y: number): [number, number, number] => {
 };
 
 export function JointMarks({ design, layout }: { design: Design; layout: Layout }) {
-  const active = useStore((s) => s.top);
+  const active = useStore(workTop);
   const far = useStore((s) => s.view !== "close");
   const tops = useMemo(
     () =>

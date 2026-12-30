@@ -5,8 +5,9 @@ import { Suspense, useMemo } from "react";
 import { NeutralToneMapping, PCFShadowMap } from "three";
 import { isMixed, plain, stuffOf, withFeature, type TopId } from "@/lib/design";
 import { layout as makeLayout, type Layout } from "@/lib/layout";
+import { cutsOf, planOf } from "@/lib/pricing";
 import { issues } from "@/lib/rules";
-import { useStore } from "@/store";
+import { useStore, workOn, workTop } from "@/store";
 import { Rig } from "./Camera";
 import { IslandHandle, PlacingHandles } from "./Drag";
 import { Fittings } from "./Fittings";
@@ -48,12 +49,12 @@ export function Lights({ layout, plan }: { layout: Layout; plan: boolean }) {
 }
 
 function Kitchen() {
-  const design = useStore((s) => s.design);
+  const design = useStore(workOn);
   const step = useStore((s) => s.step);
   const view = useStore((s) => s.view);
   const panel = useStore((s) => s.panel);
   const layout = useMemo(() => makeLayout(design), [design]);
-  const found = useMemo(() => issues(design), [design]);
+  const found = useMemo(() => issues(design).filter((i) => i.offcut === undefined), [design]);
   const main = useSurface(design.product);
   // The worktop that stands apart can be made of something else.
   const second = useSurface(isMixed(design) ? design.other!.product : null);
@@ -65,8 +66,13 @@ function Kitchen() {
     return { product: s?.product ?? stuffOf(design, id).product, material: step === "layout" || !s ? clay : s.material };
   };
   const single = design.shape === "single";
+  // While one worktop is cut down, the floor carries on under the rest of its board.
+  const floor = useMemo(() => {
+    const board = single && panel === "cut" ? cutsOf(planOf(design, layout.tops[0]), layout.tops[0])[0]?.board : null;
+    return board ? { ...layout, room: { ...layout.room, x1: Math.max(layout.room.x1, board.length + 450), z1: Math.max(layout.room.z1, board.width) } } : layout;
+  }, [layout, design, single, panel]);
   const placing = step === "features" && !!panel && panel !== "upstands";
-  const top = useStore((s) => s.top);
+  const top = useStore(workTop);
   const shown = useMemo(() => {
     if (step === "layout") return { ...design, features: plain() };
     const edge = design.features[top].edge;
@@ -79,7 +85,7 @@ function Kitchen() {
       <LabelTracker />
       <Rig design={design} layout={layout} />
       <Lights layout={layout} plan={view === "plan"} />
-      <Room layout={layout} plan={view === "plan"} />
+      <Room layout={floor} plan={view === "plan"} />
       {!single && <AllUnits layout={layout} design={shown} />}
       <Worktops design={shown} layout={layout} finish={finish} />
       <Outlines design={shown} layout={layout} isDark={(id) => step !== "layout" && !!surfaceOf(id)?.dark} view={view} />

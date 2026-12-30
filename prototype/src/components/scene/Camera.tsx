@@ -7,8 +7,9 @@ import { stuffOf, type Design, type Shape } from "@/lib/design";
 import { seamOf } from "@/lib/joints";
 import { at, type Layout } from "@/lib/layout";
 import { edgeCorner } from "@/lib/outline";
+import { cutsOf, planOf } from "@/lib/pricing";
 import { boxOf } from "@/lib/rules";
-import { useStore } from "@/store";
+import { useStore, workTop } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
 
 const FROM: Record<Shape, [number, number, number]> = {
@@ -55,12 +56,12 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
   useEffect(() => {
     live.current = { design, layout };
   });
-  const top = useStore((s) => s.top);
+  const top = useStore(workTop);
   const f = design.features[top];
   // Frame the sink or hob again when a different one is picked, and each new hole or joint.
   const placing = panel && [top, panel === "sink" && f.sink ? [f.sink.fit, f.sink.model, f.sink.own] : panel === "holes" ? f.holes?.items.length : panel === "joints" ? f.joints?.spots : panel === "edge" ? f.edge?.sides : panel === "bevel" ? f.bevel?.sides : 0];
   // Move the camera when the kitchen changes size, not while something is dragged.
-  const shapeKey = JSON.stringify([design.shape, design.island, design.sizes, placing]);
+  const shapeKey = JSON.stringify([design.shape, design.offcut, design.island, design.sizes, design.boards, placing]);
 
   useEffect(() => {
     const c = ref.current;
@@ -79,12 +80,16 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
       const extra = small ? 0 : 260;
       // With a feature open, look only at the worktop it is on.
       const one = panel && panel !== "upstands" ? l.tops.filter((t) => t.id === top) : [];
-      for (const t of one.length ? one : l.tops)
-        for (const [u, v] of [[0, 0], [t.length, 0], [t.length, t.depth], [0, t.depth]] as const) {
+      for (const t of one.length ? one : l.tops) {
+        // Cutting one worktop down shows the whole board it comes from.
+        const board = panel === "cut" && d.shape === "single" ? cutsOf(planOf(d, t), t)[0]?.board : null;
+        const [long, front] = [Math.max(t.length, board?.length ?? 0), Math.min(0, t.depth - (board?.width ?? 0))];
+        for (const [u, v] of [[0, front], [long, front], [long, t.depth], [0, t.depth]] as const) {
           const p = at(t, u, v);
           P(p.x - extra, y, p.z - extra);
           P(p.x + extra, y, p.z + extra);
         }
+      }
       up.set(0, 0, -1);
       if (small) pads.b = 24;
       else pads.t = 112;
@@ -172,5 +177,5 @@ export function Rig({ design, layout }: { design: Design; layout: Layout }) {
     if (c && zoom.n) void c.dolly(zoom.by * c.distance * 0.22, true);
   }, [zoom]);
 
-  return <CameraControls ref={ref} makeDefault minDistance={panel === "edge" || panel === "bevel" ? 0.12 : 0.8} maxDistance={30} smoothTime={0.35} draggingSmoothTime={0.08} dollySpeed={0.6} />;
+  return <CameraControls ref={ref} makeDefault minDistance={panel === "edge" || panel === "bevel" ? 0.12 : design.shape === "single" ? 0.25 : 0.8} maxDistance={30} smoothTime={0.35} draggingSmoothTime={0.08} dollySpeed={0.6} />;
 }

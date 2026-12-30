@@ -48,10 +48,11 @@ function base(d: Design, t: Top): { pts: P[]; tags: Tag[] } {
   const { length: L, depth: D } = t;
   const f = d.features[t.id];
   const half = D / 2;
-  const depth = f.ellipse ? Math.min(Math.max(1, f.ellipse.depth), half, L / 2) : 0;
+  // One end can take up the whole of a short piece. Two have to share it.
+  const depth = f.ellipse ? Math.min(Math.max(1, f.ellipse.depth), half, f.ellipse.ends.length > 1 ? L / 2 : L - 0.5) : 0;
   const oval = (end: "left" | "right") => !!f.ellipse?.ends.includes(end) && depth > 1;
   const r = (c: "face-left" | "face-right" | "back-left" | "back-right") =>
-    f.radius?.corners.includes(c) ? Math.min(f.radius.r[c] ?? 0, half - 1, L / 2 - 1) : 0;
+    f.radius?.corners.includes(c) ? Math.min(f.radius.r[c] ?? 0, half - 1, f.radius.corners.some((x) => x !== c && x.split("-")[0] === c.split("-")[0]) ? L / 2 - 1 : L - 1) : 0;
   const H = Math.PI / 2;
   const pts: P[] = [];
   const corner = (cx: number, cy: number, sx: number, sy: number, rad: number, from: number) => {

@@ -3,14 +3,15 @@ import { Line } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import type { ReactNode } from "react";
 import { mm } from "@/lib/catalogue";
-import { stuffOf, topName, type Design } from "@/lib/design";
+import { offcutsOf, stuffOf, topName, type Design } from "@/lib/design";
 import { seamOf } from "@/lib/joints";
 import { at, type Layout, type Top } from "@/lib/layout";
 import { EDGE } from "@/lib/features";
 import { barsAt, barSpan, edgeCorner } from "@/lib/outline";
-import { planOf } from "@/lib/pricing";
+import { fit } from "@/lib/offcuts";
+import { cutsOf, planOf } from "@/lib/pricing";
 import { boxOf, jointAt, type Issue } from "@/lib/rules";
-import { useStore } from "@/store";
+import { useStore, workTop } from "@/store";
 import { M, UNIT_TOP } from "./geometry";
 import { JointMarks } from "./Joints";
 import { Label } from "./Labels";
@@ -65,7 +66,7 @@ export function NamePins({ design, layout }: { design: Design; layout: Layout })
 export function SizeMarks({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
   const small = useThree((s) => s.size.width < 700);
   const view = useStore((s) => s.view);
-  const active = useStore((s) => s.top);
+  const active = useStore(workTop);
   return layout.tops
     .filter((t) => !small || t.id === active)
     .map((t) => {
@@ -97,7 +98,7 @@ export function SizeMarks({ design, layout, found }: { design: Design; layout: L
 
 export function FeaturePins({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
   const small = useThree((s) => s.size.width < 700);
-  const active = useStore((s) => s.top);
+  const active = useStore(workTop);
   const out: ReactNode[] = [];
   // A phone only has room for one worktop's labels.
   for (const t of layout.tops.filter((x) => !small || x.id === active)) {
@@ -121,11 +122,37 @@ export function FeaturePins({ design, layout, found }: { design: Design; layout:
   return <>{out}</>;
 }
 
+/** The rest of the board round a worktop on its own, as live shows it: dashed, with any kept offcuts drawn in. */
+function BoardMarks({ design, t, y }: { design: Design; t: Top; y: number }) {
+  const cuts = cutsOf(planOf(design, t), t);
+  if (cuts.length !== 1) return null;
+  const { board, main } = cuts[0];
+  if (board.length === main.length && board.width === main.width) return null;
+  const kept = offcutsOf(design, t.id);
+  // From the left and the back, the way they are measured.
+  const box = (x: number, z: number, w: number, d: number): P3[] => [[x, z], [x + w, z], [x + w, z + d], [x, z + d], [x, z]].map(([a, b]) => point(t, a, t.depth - b, y));
+  return (
+    <>
+      <Line points={box(0, 0, board.length, board.width)} color="#5b6762" lineWidth={1.75} dashed dashSize={0.03} gapSize={0.022} depthTest={false} transparent renderOrder={7} />
+      {fit(cuts, kept).spots?.map((s) => {
+        const n = kept.findIndex((o) => o.id === s.id);
+        const o = kept[n];
+        return (
+          <group key={s.id}>
+            <Line points={box(s.x, s.y, o.length, o.width)} color="#1f8964" lineWidth={2} depthTest={false} transparent renderOrder={8} />
+            <Label kind="pin" at={point(t, s.x + o.length / 2, t.depth - s.y - o.width / 2, y)} text={`Offcut ${n + 1}`} move="down" group={{ key: "offcuts", name: "Offcut", n: n + 1 }} />
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
 /** What the open panel is about: outlines, distances and hidden steel. */
 export function PlacingMarks({ design, layout, found }: { design: Design; layout: Layout; found: Issue[] }) {
   const panel = useStore((s) => s.panel);
   const view = useStore((s) => s.view);
-  const active = useStore((s) => s.top);
+  const active = useStore(workTop);
   const small = useThree((s) => s.size.width < 700);
   const y = UNIT_TOP + stuffOf(design, active).thickness * M + 0.003;
   const t = layout.tops.find((x) => x.id === active);
@@ -194,6 +221,7 @@ export function PlacingMarks({ design, layout, found }: { design: Design; layout
   if (panel === "cut")
     return (
       <>
+        {design.shape === "single" && <BoardMarks design={design} t={t} y={y} />}
         <Dim a={point(t, 0, t.id === "A" ? t.depth + 170 : -150, y)} b={point(t, t.length, t.id === "A" ? t.depth + 170 : -150, y)} label={`${mm(t.length)}mm`} />
         <Dim a={point(t, t.length / 2, 0, y)} b={point(t, t.length / 2, t.depth, y)} label={`${mm(t.depth)}mm`} />
       </>
