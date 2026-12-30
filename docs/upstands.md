@@ -1,6 +1,6 @@
 # Upstands and splashbacks
 
-Built on the branch `feature/cut-to-size` on 30 December 2026. Sizes and prices were read from the shop's
+Built on 30 December 2026. Sizes and prices were read from the shop's
 [category page](https://houseofworktops.co.uk/categories/upstands-and-splashbacks) (all 57 products) that day.
 
 ## What we offer
@@ -34,6 +34,9 @@ and what is left over. The same drawing is on the cutting drawing.
 5. **Full lengths or cut to size.** Cutting is £17.95 for the first cut and £12.50 for each one after, for upstands and
    for splashbacks separately.
 
+**Behind a hob:** a splashback may go behind any hob, gas included, with no warning. The user decided this on
+30 December 2026.
+
 ## Checked against the calculator
 
 17 cases give the same lengths, price and cutting, in `strips.test.ts`. We differ on purpose in two:
@@ -43,7 +46,6 @@ and what is left over. The same drawing is on the cutting drawing.
 
 ## Not settled
 
-- **Behind a hob.** We ask the customer to call first. May a splashback go there, gas included?
 - **Athena Marble's splashbacks** say 2mm thick on the shop. Is that a mistake for 12mm?
 - **End gaps.** The shop's guide for wooden upstands leaves 2mm at each end between two walls. We and the calculator do not.
 - **The first cut.** The calculator charges it once for the whole order. We charge it for each kind.

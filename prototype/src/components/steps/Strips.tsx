@@ -1,7 +1,7 @@
 "use client";
 // Upstands and splashbacks: a choice for each wall, showing only what the shop has in stock, and how the lengths are cut.
 import { useId } from "react";
-import { Heading, Icon, LinkButton, RadioCard, Tip } from "@/components/ui";
+import { Heading, Icon, LinkButton, RadioCard } from "@/components/ui";
 import { mm, pounds, sizeName } from "@/lib/catalogue";
 import { topName, type Cover, type Design, type TopId } from "@/lib/design";
 import { COVER_NAME, heightsOf, stripGroups, stripsOf, wallsOf, type StripGroup, type Wall } from "@/lib/strips";
@@ -138,7 +138,6 @@ export function StripsPanel() {
   // Worked out both ways, because the cheapest lengths can differ once we do the cutting.
   const cost = (trim: boolean) => stripGroups({ ...d, trim }).reduce((a, g) => a + g.price + (trim ? g.cutting : 0), 0);
   const cuts = stripGroups({ ...d, trim: true }).reduce((a, g) => a + g.plan.cuts, 0);
-  const behindHob = walls.some((w) => w.cover === "splashback" && d.features[w.id].hob);
   const has = (c: Cover) => walls.some((w) => w.covers.includes(c));
   const text = [has("upstand") && "An upstand is a low strip that covers the gap at the wall.", has("splashback") && (has("upstand") ? "A splashback is taller, and protects the wall." : "A splashback protects the wall behind your worktop."), "Only the ones in stock to match your worktop are shown."].filter(Boolean).join(" ");
   return (
@@ -154,7 +153,6 @@ export function StripsPanel() {
           <WallChoice key={w.id} w={w} walls={walls} />
         ))}
       </div>
-      {behindHob && <Tip>There is a hob on this wall. Please call us on 01727 260688 before you order, to check this splashback can go behind it.</Tip>}
       {groups.length > 0 && (
         <>
           <section>

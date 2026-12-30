@@ -79,7 +79,7 @@ Read on 30 December 2026, second visit.
 - T-bars are priced by the width **after** cutting: £40 for 620mm cut from a 1240mm board.
 - The summary lists each offcut as "Additional cut", then its features, and gives each one its own drawing.
 
-### Built, on the branch `feature/cut-to-size`
+### Built
 
 All of the above, for kitchen layouts and "Just one worktop". The user's own order on live, a 3M board with two offcuts
 and five features on them, comes to the same £1,317.05. It is one of the tests in `lib/offcuts.test.ts`.

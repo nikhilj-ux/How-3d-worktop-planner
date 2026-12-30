@@ -11,12 +11,12 @@ Cut to size.** The user's words: focus only on functionality, because a lot that
 - The list, the gaps and the order are in [Matching live](live-parity.md). The other tools have the right fields and
   prices, but their behaviour has not been compared.
 
-**Where it stands:** Cut to size is built on the branch **`feature/cut-to-size`**, not on `main`. The user is testing it.
-They found no
-bugs in Cut to size on 30 December 2026. **Do not merge it until they say so.** Its test link is
-https://feature-cut-to-size-how-3d-worktop-planner.nikhil-j-df3.workers.dev/, updated by every push to the branch.
-**Upstands and splashbacks** are built on the same branch, and the user has not tried them yet. How they work is in
-[Upstands and splashbacks](upstands.md). Next is comparing the other tools with live.
+**Where it stands:** Cut to size, long worktops from two boards, live's prices, and upstands and splashbacks were merged
+into `main` on 30 December 2026, when the user asked. They found no bugs in Cut to size. They have not said they tried
+upstands and splashbacks yet. How those work is in [Upstands and splashbacks](upstands.md).
+
+Next is comparing the other tools with live. Build that on a new branch, give the user its test link, and **merge only
+when they say so**.
 
 **How offcuts work in the code:** `offcutDesign()` turns one offcut into a design of its own, a single worktop. So every
 rule, price, panel, drawing and 3D view works on it without knowing. In the store, `workOn(s)` is the piece being worked
@@ -39,7 +39,7 @@ One board for several worktops is `shares()` in `lib/pricing.ts`, and `planOf` u
 - Start, layout, material, measurements, features and review, for five kitchen shapes with an island, or one worktop
 - 51 worktops, mixing two in one kitchen, and all 13 tools with live's fields and prices
 - 3D, Plan and the cutting drawing. T-bars, joints and edge profiles are drawn on the worktop
-- Undo, saving in the browser, and a link to share. 154 tests, and 232 on the branch
+- Undo, saving in the browser, and a link to share. 232 tests
 
 Not real yet: the basket, quotes, and live prices and stock. Prices are a copy from 29 December 2026.
 
