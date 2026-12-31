@@ -9,9 +9,6 @@ Issues: [Cut to size](https://github.com/nikhilj-ux/How-3d-worktop-planner/issue
 
 ## Where each tool stands
 
-"Fields copied" means names, options, limits and prices were read from live on 29 December 2026. It does **not** mean
-the behaviour was compared. Expect to find gaps in every row that says "Not compared".
-
 | Order | Tool | Behaviour compared with live |
 | --- | --- | --- |
 | 1 | Cut to size | **Done.** Built and merged on 30 December 2026 |

@@ -9,7 +9,7 @@ Cut to size.** The user's words: focus only on functionality, because a lot that
 
 - No new looks, products or room work unless a feature needs it.
 - The list, the gaps and the order are in [Matching live](live-parity.md). The other tools have the right fields and
-  prices, but their behaviour has not been compared.
+  prices, and a short list of differences in how they behave.
 
 **Where it stands:** Cut to size, long worktops from two boards, live's prices, and upstands and splashbacks were merged
 into `main` on 30 December 2026, when the user asked. They found no bugs in Cut to size. They have not said they tried
@@ -18,8 +18,8 @@ upstands and splashbacks yet. How those work is in [Upstands and splashbacks](up
 Custom size offcuts from a board that several worktops share were merged the same day, at the user's word.
 
 The other tools were compared with live on 31 December 2026. The gaps are listed in
-[Matching live](live-parity.md#the-other-tools), and none is fixed yet. Next is fixing them, once the user picks which. Build that on a new branch, give the user its test link, and **merge only
-when they say so**.
+[Matching live](live-parity.md#the-other-tools), and none is fixed yet. Next is fixing them, once the user picks which. Build that on
+`feature/match-other-tools`, give the user its test link, and **merge only when they say so**.
 
 **How offcuts work in the code:** `offcutDesign()` turns one offcut into a design of its own, a single worktop. So every
 rule, price, panel, drawing and 3D view works on it without knowing. In the store, `workOn(s)` is the piece being worked
