@@ -12,23 +12,76 @@ Issues: [Cut to size](https://github.com/nikhilj-ux/How-3d-worktop-planner/issue
 "Fields copied" means names, options, limits and prices were read from live on 29 December 2026. It does **not** mean
 the behaviour was compared. Expect to find gaps in every row that says "Not compared".
 
-| Order | Tool | Fields copied | Behaviour compared with live |
-| --- | --- | --- | --- |
-| 1 | Cut to size | Yes | **Done, waiting for the user to test it** |
-| 2 | Edge profile | Yes | Look only, not every step |
-| 3 | Oiling | Yes | Not compared |
-| 4 | Steel reinforcement (T-bar) | Yes | Prices only |
-| 5 | Ellipse ends | Yes | Not compared |
-| 6 | Radius corners | Yes | Not compared |
-| 7 | Hob cutout | Yes | Not compared |
-| 8 | Sink cutout | Yes | Not compared |
-| 9 | Tap/cable holes | Yes | Not compared |
-| 10 | Butt joints | Yes | Placement and look only |
-| 11 | Irregular/scribe cuts | Yes | Not compared |
-| 12 | Angled cuts | Yes | Not compared |
-| 13 | Bevel edge (compact, solid surface) | Compact only | Not compared |
-| 14 | Order summary | Part | Drawing only |
-| 15 | Several worktops, names, saving | No | Gaps below |
+| Order | Tool | Behaviour compared with live |
+| --- | --- | --- |
+| 1 | Cut to size | **Done.** Built and merged on 30 December 2026 |
+| 2 | Edge profile, Oiling, Steel reinforcement (T-bar), Bevel edge | **Match.** Nothing to fix |
+| 3 | Butt joints | Match, apart from how the places are listed |
+| 4 | Ellipse ends, Radius corners | Small gaps |
+| 5 | Hob cutout, Sink cutout, Tap/cable holes, Irregular/scribe cuts | **Real gaps**, below |
+| 6 | Angled cuts | Small gaps |
+| 7 | Order summary | Small gaps |
+| 8 | Several worktops, names, saving | Gaps below |
+
+## The other tools
+
+Compared on 31 December 2026, in two ways: on live's screens, and by running live's own public rule code beside ours
+with about 100,000 random sinks, hobs, holes and cuts. **Every price matches.** Nothing below is fixed yet.
+
+### Fix first: ours is wrong
+
+- [ ] **Hob, sink and radius panels let a clash through.** Adding a hob over a hole that is already there, or a radius
+      corner on an end that has an ellipse, turns the button on. The message comes afterwards, on the other feature.
+      Live says so in the panel and keeps the button off.
+- [ ] **A new hob can start on top of a hole.** Our starting place does not look at holes or scribe cuts.
+- [ ] **A sink's own tap hole is hardly checked.** It can sit in the hob, in another hole, in a scribe cut, or hang off
+      the left or right end, with no message. Live warns about all of these.
+- [ ] **A tap hole centred on the sink goes in a different place.** Live puts it 60mm behind the sink, and refuses when it
+      would not fit: a 35mm hole needs the sink 78mm or more from the back. Ours goes halfway to the back edge.
+- [ ] **Overlapping holes and scribe cuts.** A hole in a scribe cut, or two scribe cuts over each other, gets no message.
+- [ ] **A sink behind a hob is refused.** On a deep island they can be well apart, front to back. Ours only looks left to
+      right and says they overlap. Live allows it.
+- [ ] **Corner radius of your own sink.** Live stops at half the shorter side. Ours stops typing past that, but does not
+      check again when the sink is made smaller.
+
+### Wording in the selection and summary
+
+- [ ] **"I'll confirm later" loses the sink's size.** Live: "Size: 400 × 400 × 215mm | Position: to be confirmed before
+      fabrication | Corner radius: R20mm". Ours drops the size and the radius.
+- [ ] The other "later" lines: live names the feature, and says it once however many there are: "Ellipse end measurements
+      to be confirmed before fabrication", also for "Irregular cut" and "Angled cut". Holes: "Hole 2: measurements to be
+      confirmed before fabrication". Corners: "Size: to be confirmed before fabrication | Position: Back Left". Tap hole:
+      "(details to be confirmed before fabrication)".
+- [ ] Live gives each ellipse end and each butt joint place a line of its own. Ours puts them on one.
+- [ ] A placed tap hole: live says "Tap hole (35mm, Position: 500mm from left, 50mm from back)".
+- [ ] Live calls it "Irregular cut 1" in messages. Ours says "Cut-out 1".
+
+### Smaller things
+
+- [ ] Pictures of the sink types, series and models. Ours has names only.
+- [ ] An "i" beside "I'll confirm later": "We will get in touch with you after you place your order…"
+- [ ] A quantity column in the summary: x2 for two corners.
+- [ ] Your own Belfast sink does not show "Position from the back".
+- [ ] A sink's own tap hole cannot be dragged. Hobs, sinks, holes and scribe cuts can.
+- [ ] "Custom" radius starts at 50mm. Live keeps the size already picked.
+- [ ] A round scribe cut can be centred past the edge on live, to take a shallow bite. Ours refuses.
+- [ ] An angled cut can go the full width on live. Ours stops 1mm short.
+- [ ] Ours stops at eight holes or scribe cuts. Live has no limit.
+
+### Different on purpose
+
+- **A clash stops the order.** Live warns in red, but its "Continue Order Summary" and basket buttons stay on. We did not
+  press the basket button.
+- Boxes start with sensible numbers, not 0, and the 3D shows a feature while it is being set.
+- We also keep things clear of joints between boards.
+
+### For the team
+
+- **Sink to hob.** Live has a 100mm rule, but only uses it when Cut to size is changed. Its hob and sink panels allow
+  them to touch. Ours keeps 50mm. Which is right?
+- Live has a "Swiss edge" tool at £21.50 a metre in its code, switched off. We leave it out.
+
+Not checked: solid surface panels on screen, and a real phone.
 
 ## Cut to size
 

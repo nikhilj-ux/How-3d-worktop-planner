@@ -17,7 +17,8 @@ upstands and splashbacks yet. How those work is in [Upstands and splashbacks](up
 
 Custom size offcuts from a board that several worktops share were merged the same day, at the user's word.
 
-Next is comparing the other tools with live. Build that on a new branch, give the user its test link, and **merge only
+The other tools were compared with live on 31 December 2026. The gaps are listed in
+[Matching live](live-parity.md#the-other-tools), and none is fixed yet. Next is fixing them, once the user picks which. Build that on a new branch, give the user its test link, and **merge only
 when they say so**.
 
 **How offcuts work in the code:** `offcutDesign()` turns one offcut into a design of its own, a single worktop. So every
